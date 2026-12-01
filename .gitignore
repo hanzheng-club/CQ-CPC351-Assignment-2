@@ -3,3 +3,4 @@
 .Rproj.user/
 *.Rproj
 outputs/
+data/raw/*.csv
