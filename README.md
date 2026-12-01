@@ -22,4 +22,4 @@ The preparation script has been run successfully on all eight supplied files: 5,
 
 Q1 includes Rakan Niaga; Q2 filters Pulau Pinang and 2019–2021; Q3 excludes Rakan Niaga and uses the specified regions. Q4 owns justified fuel grouping and both count/share charts. Q5 owns the maker-country mapping and annual share changes. Keep 2026 labelled as January–October throughout.
 
-Raw CSVs and generated outputs are ignored by Git. Save figures and result tables in `outputs/`. The final submission requires the R script and report; consult the brief for packaging requirements.
+Raw CSVs and generated outputs are included in the repository. The raw datasets and `outputs/cars_clean.csv` use Git LFS because of their size. Install Git LFS before cloning, then run `git lfs pull` if the CSVs contain pointer text instead of data. Save figures and result tables in `outputs/`. The final submission requires the R script and report; consult the brief for packaging requirements.
