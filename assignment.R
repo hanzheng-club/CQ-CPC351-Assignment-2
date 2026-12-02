@@ -125,11 +125,107 @@ message("Preparation finished. Review outputs before interpreting results. 2026 
 # TODO: Count by maker within each year; define treatment of ties/missing makers.
 # TODO: Select the top five for EACH year and plot the three-year comparison.
 
-# 3. Favourite colour by region (owner: __________) -------------------------
-# Input: cars$region and cars$is_rakan_niaga; mapping is defined above.
-# TODO: Exclude Rakan Niaga. Review unmapped states and missing colours.
-# TODO: Count by region and colour across all eight years; handle ties explicitly.
-# TODO: Present each region's favourite colour with supporting counts/shares.
+# 3. Favourite colour by region (owner: Tan Jia Hong) -------------------------
+# Excluding cars in Rakan Niaga
+q3_cars <- cars[!cars$is_rakan_niaga & !is.na(cars$region) & !is.na(cars$colour), ]
+
+# Review unmapped states and missing colours
+sum(cars$is_rakan_niaga)
+sum(!cars$is_rakan_niaga & is.na(cars$region))
+sum(!cars$is_rakan_niaga & is.na(cars$colour))
+
+# Make a table with region as row, colour as column
+reg_col_counts <- table(q3_cars$region, q3_cars$colour)
+
+# Number of registered cars for each region and colour
+reg_col_counts
+
+# Find total cars in each region and calculate percentage of the color in each region
+region_totals <- rowSums(reg_col_counts)
+region_totals
+
+reg_col_pct <- round((reg_col_counts / region_totals) * 100, 5)
+reg_col_pct
+
+# Check number of colours sharing the highest percentage in each region
+apply(reg_col_pct, 1, function(x) sum(x == max(x)))
+
+# Colour mapping so each bar matches the actual vehicle paint colour
+colour_palette <- c(
+  white = "grey96", black = "grey15", grey = "grey50", silver = "grey80",
+  red = "firebrick3", blue = "steelblue3", brown = "sienna4", green = "forestgreen",
+  orange = "darkorange2", yellow = "gold2", gold = "goldenrod3", purple = "mediumpurple3",
+  maroon = "darkred", beige = "bisque2", pink = "hotpink2", titanium = "slategray4"
+)
+
+# Check every colour in the data has a palette entry
+setdiff(colnames(reg_col_pct), names(colour_palette))
+
+# Show the favourite colour with its percentage and counts
+favourite <- function(row_name, full_name) {
+  x <- reg_col_pct[row_name, ]
+  top <- which.max(x)
+  cat("The favourite colour in the ", full_name, " is ", names(top),
+      " (", round(x[top], 2), "%, ", reg_col_counts[row_name, top],
+      " of ", region_totals[row_name], " vehicles)\n", sep = "")
+}
+
+favourite("Northern", "Northern region of Peninsular Malaysia")
+favourite("Central", "Central region of Peninsular Malaysia")
+favourite("East coast", "East Coast region of Peninsular Malaysia")
+favourite("Southern", "Southern region of Peninsular Malaysia")
+favourite("East Malaysia", "East Malaysia region (Sarawak, Sabah and Labuan)")
+
+# Shared y-axis limit so the five charts can be compared fairly
+y_max <- ceiling(max(reg_col_pct) / 10) * 10
+
+# Bigger bottom margin so the rotated colour names and x-axis title fit
+par(mar = c(8, 4.5, 4, 1))
+
+# 3a. Northern Region
+northern <- sort(reg_col_pct["Northern", ], decreasing = TRUE)
+bp <- barplot(northern, names.arg = tools::toTitleCase(names(northern)),
+              xlab = "", ylab = "Registered Vehicles (%)",
+              main = "3a. Vehicle Colour Distribution: Northern Region (2019-2026)",
+              col = colour_palette[names(northern)], ylim = c(0, y_max), las = 2)
+text(bp, northern, labels = round(northern, 2), pos = 3, cex = 0.7)
+title(xlab = "Vehicle Colour", line = 6)
+
+# 3b. Central Region
+central <- sort(reg_col_pct["Central", ], decreasing = TRUE)
+bp <- barplot(central, names.arg = tools::toTitleCase(names(central)),
+              xlab = "", ylab = "Registered Vehicles (%)",
+              main = "3b. Vehicle Colour Distribution: Central Region (2019-2026)",
+              col = colour_palette[names(central)], ylim = c(0, y_max), las = 2)
+text(bp, central, labels = round(central, 2), pos = 3, cex = 0.7)
+title(xlab = "Vehicle Colour", line = 6)
+
+# 3c. East Coast Region
+east_coast <- sort(reg_col_pct["East coast", ], decreasing = TRUE)
+bp <- barplot(east_coast, names.arg = tools::toTitleCase(names(east_coast)),
+              xlab = "", ylab = "Registered Vehicles (%)",
+              main = "3c. Vehicle Colour Distribution: East Coast Region (2019-2026)",
+              col = colour_palette[names(east_coast)], ylim = c(0, y_max), las = 2)
+text(bp, east_coast, labels = round(east_coast, 2), pos = 3, cex = 0.7)
+title(xlab = "Vehicle Colour", line = 6)
+
+# 3d. Southern Region
+southern <- sort(reg_col_pct["Southern", ], decreasing = TRUE)
+bp <- barplot(southern, names.arg = tools::toTitleCase(names(southern)),
+              xlab = "", ylab = "Registered Vehicles (%)",
+              main = "3d. Vehicle Colour Distribution: Southern Region (2019-2026)",
+              col = colour_palette[names(southern)], ylim = c(0, y_max), las = 2)
+text(bp, southern, labels = round(southern, 2), pos = 3, cex = 0.7)
+title(xlab = "Vehicle Colour", line = 6)
+
+# 3e. East Malaysia
+east_malaysia <- sort(reg_col_pct["East Malaysia", ], decreasing = TRUE)
+bp <- barplot(east_malaysia, names.arg = tools::toTitleCase(names(east_malaysia)),
+              xlab = "", ylab = "Registered Vehicles (%)",
+              main = "3e. Vehicle Colour Distribution: East Malaysia (2019-2026)",
+              col = colour_palette[names(east_malaysia)], ylim = c(0, y_max), las = 2)
+text(bp, east_malaysia, labels = round(east_malaysia, 2), pos = 3, cex = 0.7)
+title(xlab = "Vehicle Colour", line = 6)
 
 # 4. Non-petrol vehicle adoption (owner: __________) -------------------------
 # Input: cars; fuel_labels_raw includes EVERY label before exclusions/cleaning.
