@@ -28,4 +28,10 @@ In RStudio, select Section 4 through the Q4(a) inventory block to print the raw 
 
 Q4(a) reads the saved CSV and prints each unique raw fuel label and count, its assigned group, and grouped totals. It groups `diesel_ng` with diesel, `greendiesel_ng` with green diesel, and `petrol_ng` with `petrol_lng` as Petrol + gas; `other` is Unclassified. Put the grouping justification in the report. Q4(b) writes annual counts/shares to `outputs/q4_annual_fuel.csv` and creates line plots in `outputs/q4_fuel_counts.png` and `outputs/q4_fuel_percentages.png`; each plot separates larger and smaller groups into panels with different y-axis scales. Percentages use all registrations, including Unclassified. These three Q4(b) outputs now use the current Q4(a) mapping. Q4(c) still needs the interpretation and dealership recommendation; the older `q4_fuel_mapping.csv`, `q4_summary.csv`, and `q4_findings.txt` files are stale and should not be used.
 
+## Run Question 5 without cleaning again
+
+In RStudio (or a fresh R session), run Section 5 directly to reuse `year` and `maker_raw` from the existing `outputs/cars_clean.csv` without rerunning Section 0. When the full `assignment.R` script is sourced, Section 5 uses the in-memory `cars` dataset instead.
+
+Section 5 normalises `maker_raw` locally (`toupper(trimws(gsub("[[:space:]]+", " ", maker_raw)))`), maps all 151 normalised makers to historical brand countries of origin (preserving `Unknown/Unclassified` in the annual denominator while excluding it from country gain/decline ranking), and writes `outputs/q5_maker_mapping.csv`, `outputs/q5_annual_country_share.csv`, `outputs/q5_country_share_change.csv`, and the three-panel annual share chart `outputs/q5_country_share.png`.
+
 Raw CSVs and generated outputs are included in the repository. The raw datasets and `outputs/cars_clean.csv` use Git LFS because of their size. Install Git LFS before cloning, then run `git lfs pull` if the CSVs contain pointer text instead of data. Save figures and result tables in `outputs/`. The final submission requires the R script and report; consult the brief for packaging requirements.
