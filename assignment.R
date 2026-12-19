@@ -1014,11 +1014,12 @@ cat(sprintf(
   format(max(q4_counts[, "Green diesel"]), big.mark = ",")
 ))
 
-# 5. Brand country of origin ------------------------------------------------
-# Run Section 5 standalone from outputs/cars_clean.csv, or after Section 0 using
-# in-memory cars. Label normalisation and origin mapping stay local to Q5.
-# Classification rule: historical brand country of origin (not corporate parent,
-# manufacturing plant, or local CKD assembly). Key references:
+# 5. Brand country of origin (owner: __________) -----------------------------
+# Run Section 5 after Section 0 using in-memory cars, or standalone from
+# outputs/cars_clean.csv. Label normalization and origin mapping stay local to Q5.
+#
+# Q5(a) Classification rule: historical brand country of origin (not corporate
+# parent, manufacturing plant, or local CKD assembly). Key mapping references:
 # - Proton / Perodua: https://www.proton.com/en/corporate/about-us ;
 #   https://www.perodua.com.my/corporate-info/about-us.html
 # - MG / SAIC: https://www.mgmalaysia.com/about-us/ ;
@@ -1051,13 +1052,13 @@ if (exists("cars", inherits = FALSE) && is.data.frame(cars) &&
 q5_n_rows <- nrow(q5_data)
 stopifnot(q5_n_rows > 0, !anyNA(q5_data$year))
 
-# Preserve maker_raw unchanged; normalise whitespace and case on unique labels.
+# Q5(a): Preserve maker_raw unchanged; normalize whitespace and case on unique labels.
 q5_raw_unique <- unique(q5_data$maker_raw)
 q5_norm_unique <- toupper(trimws(gsub("[[:space:]]+", " ", q5_raw_unique)))
 q5_norm_unique[!is.na(q5_norm_unique) & q5_norm_unique == ""] <- NA_character_
 q5_data$maker_norm <- q5_norm_unique[match(q5_data$maker_raw, q5_raw_unique)]
 
-# Approved explicit maker-to-origin_country lookup (151 normalised makers).
+# Explicit maker-to-origin_country lookup covering all 151 normalized makers.
 q5_country_makers <- list(
   "Malaysia" = c(
     "PERODUA", "PROTON", "CAM", "GO AUTO", "BOON KOON", "INOKOM", "HICOM",
@@ -1129,13 +1130,13 @@ if (any(q5_unlisted)) {
     stringsAsFactors = FALSE
   )
   names(q5_unlisted_tab) <- c("maker_raw", "registrations")
-  cat("Q5 warning - unexpected/missing/unlisted maker labels mapped to Unknown/Unclassified:\n")
+  cat("\nQ5 warning - unexpected/missing/unlisted maker labels mapped to Unknown/Unclassified:\n")
   print(q5_unlisted_tab, row.names = FALSE)
 } else {
-  cat("Q5 unlisted/missing maker labels: 0 (all observed normalised makers covered by lookup).\n")
+  cat("\nQ5 unlisted/missing maker labels: 0 (all observed normalized makers covered by lookup).\n")
 }
 
-# Export observed normalised maker mapping with total registration counts.
+# Export observed normalized maker mapping with total registration counts.
 q5_maker_tab <- table(q5_data$maker_norm, useNA = "ifany")
 q5_maker_summary <- data.frame(
   maker_norm = names(q5_maker_tab),
@@ -1155,7 +1156,7 @@ dir.create("outputs", recursive = TRUE, showWarnings = FALSE)
 write.csv(q5_maker_summary, file.path("outputs", "q5_maker_mapping.csv"),
           row.names = FALSE)
 
-# Annual registrations and percentage shares across 2019-2026 (all rows).
+# Q5(b): Annual registrations and percentage shares across 2019-2026* (all rows).
 q5_years <- 2019:2026
 q5_countries <- names(q5_country_makers)
 stopifnot(setequal(sort(unique(q5_data$year)), q5_years),
@@ -1178,7 +1179,7 @@ q5_annual$percentage <- as.vector(q5_percent)
 write.csv(q5_annual, file.path("outputs", "q5_annual_country_share.csv"),
           row.names = FALSE)
 
-# 2019-to-2026 percentage-point change (unrounded); exclude Unknown/Unclassified from ranking.
+# Compute 2019-to-2026* percentage-point change (unrounded); exclude Unknown/Unclassified from ranking.
 q5_change <- data.frame(
   origin_country = q5_countries,
   registrations_2019 = as.integer(q5_counts["2019", ]),
@@ -1203,12 +1204,13 @@ q5_decline_rows <- q5_ranked[
   abs(q5_ranked$percentage_point_change - q5_min_decline) < 1e-12,
 ]
 
-cat("\nQ5(b) Largest gain (2019 to 2026, Jan-Oct 2026; unrounded pp):\n")
+cat("\nQ5(b) Largest gain (2019 to 2026*, Jan-Oct 2026; unrounded pp):\n")
 print(q5_gain_rows, row.names = FALSE)
-cat("\nQ5(b) Steepest decline (2019 to 2026, Jan-Oct 2026; unrounded pp):\n")
+cat("\nQ5(b) Steepest decline (2019 to 2026*, Jan-Oct 2026; unrounded pp):\n")
 print(q5_decline_rows, row.names = FALSE)
 
-# Multi-panel base R line chart covering all countries and Unknown/Unclassified.
+# Visual 5: Three-panel base R line chart covering all origin countries and
+# Unknown/Unclassified on tier-appropriate y-axis scales.
 q5_max_annual <- apply(q5_percent, 2, max)
 q5_panel1 <- names(sort(q5_max_annual[q5_max_annual >= 15], decreasing = TRUE))
 q5_panel2 <- names(sort(q5_max_annual[q5_max_annual >= 0.25 & q5_max_annual < 15],
@@ -1236,7 +1238,7 @@ q5_pch <- setNames(
 q5_plot_panels <- function(values, filename) {
   png(filename, width = 2100, height = 2100, res = 150)
   on.exit(dev.off())
-  par(mfrow = c(3, 1), mar = c(4.2, 6.2, 3.0, 14.5), oma = c(3.5, 0.5, 3.5, 0.5))
+  par(mfrow = c(3, 1), mar = c(4.4, 6.4, 3.2, 16.2), oma = c(3.8, 0.5, 3.6, 0.5))
   panels <- list(
     list(groups = q5_panel1,
          title = "Panel A: Major origin countries (peak annual share >= 15%)"),
@@ -1251,28 +1253,29 @@ q5_plot_panels <- function(values, filename) {
     y_upper <- max(sub_vals) * 1.18 + .Machine$double.eps
     matplot(q5_years, sub_vals, type = "o",
             lty = q5_lty[g], pch = q5_pch[g], col = q5_palette[g],
-            lwd = 2.2, cex = 0.85, xaxt = "n", yaxt = "n",
-            ylim = c(0, y_upper), xlab = "", ylab = "", main = p$title)
+            lwd = 2.4, cex = 0.92, xaxt = "n", yaxt = "n",
+            ylim = c(0, y_upper), xlab = "", ylab = "", main = p$title,
+            cex.main = 1.12)
     grid(nx = NA, ny = NULL, col = "grey88", lty = "dotted")
-    axis(1, at = q5_years, labels = c(2019:2025, "2026*"))
+    axis(1, at = q5_years, labels = c(2019:2025, "2026*"), cex.axis = 1.05)
     ticks <- axTicks(2)
     axis(2, at = ticks,
          labels = format(ticks, scientific = FALSE, trim = TRUE, digits = 3),
-         las = 1)
-    mtext("Registration year", side = 1, line = 2.6, cex = 0.85)
-    mtext("Share of all registrations (%)", side = 2, line = 4.5, cex = 0.85)
+         las = 1, cex.axis = 1.05)
+    mtext("Registration year", side = 1, line = 2.7, cex = 0.96)
+    mtext("Share of all registrations (%)", side = 2, line = 4.6, cex = 0.96)
     usr <- par("usr")
     legend(x = usr[2] + (usr[2] - usr[1]) * 0.025, y = usr[4],
            xjust = 0, yjust = 1, xpd = NA,
            legend = g, col = q5_palette[g], lty = q5_lty[g], pch = q5_pch[g],
-           lwd = 2.0, bty = "n", cex = 0.90, y.intersp = 1.08)
+           lwd = 2.2, bty = "n", cex = 1.02, y.intersp = 1.12)
   }
-  mtext("Annual share of vehicle registrations by brand country of origin, 2019-2026",
-        outer = TRUE, side = 3, line = 1.2, font = 2, cex = 1.25)
+  mtext("Annual Share of Vehicle Registrations by Brand Country of Origin, 2019-2026",
+        outer = TRUE, side = 3, line = 1.2, font = 2, cex = 1.32)
   mtext("*2026 covers January-October only; 2019-2025 are full calendar years. Source: supplied eLearn JPJ datasets.",
-        outer = TRUE, side = 1, line = 1.0, cex = 0.82)
+        outer = TRUE, side = 1, line = 1.0, cex = 0.88)
   mtext("Denominator: all retained registrations in each year (including Rakan Niaga and Unknown/Unclassified). Separate y-axis scales per panel.",
-        outer = TRUE, side = 1, line = 2.2, cex = 0.82)
+        outer = TRUE, side = 1, line = 2.3, cex = 0.88)
 }
 q5_plot_panels(q5_percent, file.path("outputs", "q5_country_share.png"))
 
