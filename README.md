@@ -26,8 +26,8 @@ Q1 includes Rakan Niaga; Q2 filters Pulau Pinang and 2019–2021; Q3 excludes Ra
 
 In RStudio (or a fresh R session), run Section 1 or Section 2 directly to reuse `outputs/cars_clean.csv` without rerunning Section 0. When the full `assignment.R` script is sourced, both sections reuse the in-memory `cars` dataset instead.
 
-- **Section 1** canonicalizes office labels locally (`W.P.` prefix removed), verifies zero unknown state labels, counts registrations across all 16 state/federal territory JPJ offices plus `Rakan Niaga` for `2019–2026` (2026: January–October), and writes `outputs/q1_office_registrations_long.csv`, `outputs/q1_office_registrations_wide.csv`, `outputs/q1_office_registrations_heatmap.png`, and `outputs/q1_office_registrations_trends.png`.
-- **Section 2** filters to the `Pulau Pinang` JPJ office for `2019–2021`, normalizes maker labels locally, checks for missing makers and 5th-place ties, and writes `outputs/q2_pulau_pinang_top5_brands.csv` and `outputs/q2_pulau_pinang_top5_brands.png`.
+- **Section 1** canonicalises office labels locally (`W.P.` prefix removed), verifies zero unknown state labels, counts registrations across all 16 state/federal territory JPJ offices plus `Rakan Niaga` for `2019–2026` (2026: January–October), and writes `outputs/q1_office_registrations_long.csv`, `outputs/q1_office_registrations_wide.csv`, `outputs/q1_office_registrations_heatmap.png`, and `outputs/q1_office_registrations_trends.png`.
+- **Section 2** filters to the `Pulau Pinang` JPJ office (excluding `Rakan Niaga`) for `2019–2021`, normalises maker labels locally, checks for missing makers and 5th-place ties, and writes `outputs/q2_pulau_pinang_top5_brands.csv` and `outputs/q2_pulau_pinang_top5_brands.png`.
 
 ## Run Question 4 without cleaning again
 
