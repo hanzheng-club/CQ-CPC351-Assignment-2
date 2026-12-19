@@ -89,37 +89,409 @@ print(cleaning_summary)
 message("Preparation finished. Review outputs before interpreting results. 2026 is January–October only.")
 
 # 1. Registrations by state JPJ office (owner: __________) -------------------
-# State cleanup belongs here so Section 0 preserves the original office labels.
-q1_data <- cars
+# Run Section 1 after Section 0 using in-memory cars, or standalone from
+# outputs/cars_clean.csv. All state-label normalization stays local to Q1.
+if (exists("cars", inherits = FALSE) && is.data.frame(cars) &&
+    all(c("year", "state_raw") %in% names(cars))) {
+  q1_data <- cars[, c("year", "state_raw"), drop = FALSE]
+} else {
+  q1_file <- file.path("outputs", "cars_clean.csv")
+  if (!file.exists(q1_file)) stop("Q1 requires in-memory cars or outputs/cars_clean.csv.")
+  q1_columns <- names(read.csv(q1_file, nrows = 0, check.names = FALSE))
+  stopifnot(all(c("year", "state_raw") %in% q1_columns))
+  q1_classes <- ifelse(q1_columns == "year", "integer",
+                       ifelse(q1_columns == "state_raw", "character", "NULL"))
+  q1_data <- read.csv(q1_file, colClasses = q1_classes, na.strings = NULL,
+                      check.names = FALSE, strip.white = FALSE)
+}
+q1_n_rows <- nrow(q1_data)
+stopifnot(q1_n_rows > 0, !anyNA(q1_data$year))
+
+# Canonicalize office labels (16 state/federal territory JPJ offices + Rakan Niaga).
+# Strip the "W.P. " prefix so federal territories use concise, consistent names.
 q1_offices <- c("Johor", "Kedah", "Kelantan", "Melaka", "Negeri Sembilan",
                 "Pahang", "Perak", "Perlis", "Pulau Pinang", "Sabah", "Sarawak",
                 "Selangor", "Terengganu", "Kuala Lumpur", "Labuan", "Putrajaya",
                 "Rakan Niaga")
-q1_state <- trimws(gsub("[[:space:]]+", " ", q1_data$state))
-q1_state[!is.na(q1_state) & q1_state == ""] <- NA_character_
-q1_state <- sub("^W\\.P\\. +", "", q1_state, ignore.case = TRUE)
-q1_state_match <- match(tolower(q1_state), tolower(q1_offices))
-q1_known_state <- !is.na(q1_state_match)
-q1_data$state[q1_known_state] <- q1_offices[q1_state_match[q1_known_state]]
-q1_data$state[!q1_known_state] <- q1_state[!q1_known_state]
-q1_data$state_needs_review <- !q1_known_state
-# TODO: Include Rakan Niaga; review unknown state labels before counting.
-# TODO: Count transactions by state and year for 2019–2026.
-# TODO: Plot appropriate visual(s), labelled with counts, offices, and years.
-# TODO: Save figure(s) in outputs; explain main patterns in the report.
+q1_raw_unique <- unique(q1_data$state_raw)
+q1_clean_unique <- trimws(gsub("[[:space:]]+", " ", q1_raw_unique))
+q1_clean_unique[!is.na(q1_clean_unique) & q1_clean_unique == ""] <- NA_character_
+q1_clean_unique <- sub("^W\\.P\\. +", "", q1_clean_unique, ignore.case = TRUE)
+q1_match_unique <- match(tolower(q1_clean_unique), tolower(q1_offices))
+q1_known_unique <- !is.na(q1_match_unique)
+q1_clean_unique[q1_known_unique] <- q1_offices[q1_match_unique[q1_known_unique]]
+
+q1_idx <- match(q1_data$state_raw, q1_raw_unique)
+q1_data$state <- q1_clean_unique[q1_idx]
+q1_data$state_needs_review <- !q1_known_unique[q1_idx]
+
+# Review unknown or missing office labels before counting.
+q1_unknown_count <- sum(q1_data$state_needs_review)
+cat("\nQ1 unknown/missing state labels:", q1_unknown_count, "\n")
+if (q1_unknown_count > 0) {
+  print(table(q1_data$state_raw[q1_data$state_needs_review], useNA = "ifany"))
+  stop("Q1 found unexpected state labels; review q1_offices before counting.")
+}
+
+# Count registrations by JPJ office (including Rakan Niaga) and year (2019-2026).
+q1_years <- 2019:2026
+stopifnot(setequal(sort(unique(q1_data$year)), q1_years))
+q1_counts <- table(
+  factor(q1_data$state, levels = q1_offices),
+  factor(q1_data$year, levels = q1_years)
+)
+q1_office_totals <- rowSums(q1_counts)
+q1_order <- order(-q1_office_totals, rownames(q1_counts))
+q1_counts <- q1_counts[q1_order, , drop = FALSE]
+q1_office_totals <- q1_office_totals[q1_order]
+q1_year_totals <- colSums(q1_counts)
+q1_annual_pct <- sweep(q1_counts, 2, q1_year_totals, "/") * 100
+
+# Export tidy long and wide summary tables to outputs/.
+q1_long <- as.data.frame(q1_counts, stringsAsFactors = FALSE)
+names(q1_long) <- c("state", "year", "registrations")
+q1_long$year <- as.integer(q1_long$year)
+q1_long$annual_total <- rep(as.numeric(q1_year_totals), each = nrow(q1_counts))
+q1_long$annual_share_pct <- as.vector(q1_annual_pct)
+
+q1_wide <- data.frame(
+  state = rownames(q1_counts),
+  as.data.frame.matrix(q1_counts, check.names = FALSE),
+  total_2019_2026 = as.integer(q1_office_totals),
+  overall_share_pct = round(as.numeric(q1_office_totals) / sum(q1_office_totals) * 100, 4),
+  row.names = NULL,
+  check.names = FALSE,
+  stringsAsFactors = FALSE
+)
+dir.create("outputs", recursive = TRUE, showWarnings = FALSE)
+write.csv(q1_long, file.path("outputs", "q1_office_registrations_long.csv"), row.names = FALSE)
+write.csv(q1_wide, file.path("outputs", "q1_office_registrations_wide.csv"), row.names = FALSE)
+
+cat("\nQ1 annual registrations by state JPJ office (including Rakan Niaga):\n")
+print(q1_wide, row.names = FALSE)
+
+# Visual 1a: Annotated heatmap showing exact counts for all 17 offices across 2019-2026.
+# Log10 colour shading keeps both Rakan Niaga (hundreds of thousands) and smaller
+# state offices (hundreds or zero) visually distinguishable in one compact figure.
+q1_plot_heatmap <- function(counts_mat, totals_vec, filename) {
+  png(filename, width = 2200, height = 1550, res = 150)
+  on.exit(dev.off())
+  layout(matrix(c(1, 2), nrow = 1), widths = c(10.5, 1.3))
+
+  n_row <- nrow(counts_mat)
+  n_col <- ncol(counts_mat)
+  log_vals <- log10(counts_mat + 1)
+  max_log <- max(log_vals)
+  pal <- colorRampPalette(c("#F7FBFF", "#DEEBF7", "#9ECAE1", "#4292C6", "#2171B5", "#08306B"))(256)
+
+  # Main heatmap panel (extra right margin holds the 8-year total column).
+  par(mar = c(5.0, 10.5, 4.5, 6.2), oma = c(2.8, 0.5, 0.5, 0.5))
+  image(
+    x = seq_len(n_col), y = seq_len(n_row),
+    z = t(log_vals[n_row:1, , drop = FALSE]),
+    col = pal, zlim = c(0, max_log),
+    axes = FALSE, xlab = "", ylab = ""
+  )
+  box(col = "grey55")
+
+  # Subtle cell borders so every office-year cell is crisp.
+  abline(v = seq(0.5, n_col + 0.5, by = 1), col = "white", lwd = 1.2)
+  abline(h = seq(0.5, n_row + 0.5, by = 1), col = "white", lwd = 1.2)
+
+  # Print exact registration counts inside each cell with high-contrast text.
+  for (i in seq_len(n_row)) {
+    y_pos <- n_row - i + 1
+    for (j in seq_len(n_col)) {
+      val <- counts_mat[i, j]
+      txt_col <- if (log_vals[i, j] >= max_log * 0.62) "white" else "#111111"
+      text(j, y_pos, labels = format(val, big.mark = ",", trim = TRUE),
+           col = txt_col, cex = 0.82, font = if (i == 1) 2 else 1)
+    }
+  }
+
+  # Display 8-year total right beside each office row.
+  axis(1, at = seq_len(n_col), labels = c(2019:2025, "2026*"), tick = FALSE, cex.axis = 0.95)
+  axis(2, at = seq_len(n_row), labels = rev(rownames(counts_mat)),
+       las = 1, tick = FALSE, cex.axis = 0.92)
+  mtext("Registration year", side = 1, line = 3.0, cex = 0.95)
+  mtext("Vehicle Registrations by State JPJ Office (Including Rakan Niaga), 2019-2026",
+        side = 3, line = 2.1, font = 2, cex = 1.18)
+  mtext("Exact annual transaction counts (vehicles), ordered by 2019-2026 total; cell colour uses log10(count + 1) scale",
+        side = 3, line = 0.7, cex = 0.86, col = "grey30")
+
+  usr <- par("usr")
+  total_x <- usr[2] + (usr[2] - usr[1]) * 0.085
+  text(total_x, n_row + 0.75, labels = "8-yr Total", xpd = NA, font = 2, cex = 0.84)
+  for (i in seq_len(n_row)) {
+    y_pos <- n_row - i + 1
+    text(total_x, y_pos,
+         labels = format(totals_vec[i], big.mark = ",", trim = TRUE),
+         xpd = NA, cex = 0.82, font = if (i == 1) 2 else 1, col = "#222222")
+  }
+
+  # Right-hand colorbar legend on log10 count scale.
+  par(mar = c(5.0, 1.2, 4.5, 4.0))
+  scale_seq <- seq(0, max_log, length.out = 256)
+  image(x = 1, y = scale_seq, z = matrix(scale_seq, nrow = 1),
+        col = pal, axes = FALSE, xlab = "", ylab = "")
+  box(col = "grey55")
+  tick_counts <- c(0, 10, 100, 1000, 10000, 100000, 500000)
+  tick_pos <- log10(tick_counts + 1)
+  keep <- tick_pos <= max_log
+  axis(4, at = tick_pos[keep],
+       labels = format(tick_counts[keep], big.mark = ",", scientific = FALSE, trim = TRUE),
+       las = 1, cex.axis = 0.82)
+  mtext("Vehicles\n(log scale)", side = 3, line = 0.6, cex = 0.82)
+
+  mtext("*2026 covers January-October only; 2019-2025 are full calendar years. Source: supplied eLearn JPJ datasets (n = 5,714,802).",
+        outer = TRUE, side = 1, line = 0.8, cex = 0.84)
+}
+q1_plot_heatmap(q1_counts, q1_office_totals,
+                file.path("outputs", "q1_office_registrations_heatmap.png"))
+
+# Visual 1b: Multi-panel annual trend chart separating Rakan Niaga from state JPJ
+# offices so year-on-year patterns remain clearly visible across every scale tier.
+q1_plot_trends <- function(counts_mat, years_vec, filename) {
+  png(filename, width = 2100, height = 2100, res = 150)
+  on.exit(dev.off())
+  par(mfrow = c(3, 1), mar = c(4.2, 6.8, 3.0, 14.5), oma = c(3.5, 0.5, 3.5, 0.5))
+
+  # Panel A compares Rakan Niaga against the combined total of all 16 state JPJ offices.
+  state_names <- setdiff(rownames(counts_mat), "Rakan Niaga")
+  panel_a_mat <- rbind(
+    "Rakan Niaga" = counts_mat["Rakan Niaga", ],
+    "All 16 State Offices" = colSums(counts_mat[state_names, , drop = FALSE])
+  )
+  top6_states <- state_names[seq_len(min(6, length(state_names)))]
+  rem_states <- setdiff(state_names, top6_states)
+
+  panels <- list(
+    list(mat = panel_a_mat,
+         title = "Panel A: Rakan Niaga vs. All 16 State JPJ Offices Combined",
+         cols = c("#0072B2", "#D55E00"), lty = c(1, 2), pch = c(16, 17)),
+    list(mat = counts_mat[top6_states, , drop = FALSE],
+         title = "Panel B: Top 6 State JPJ Offices by Total Registrations",
+         cols = c("#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9"),
+         lty = c(1, 2, 1, 4, 2, 5), pch = c(16, 17, 15, 18, 1, 2)),
+    list(mat = counts_mat[rem_states, , drop = FALSE],
+         title = "Panel C: Remaining 10 State JPJ Offices (Note: Labuan & Putrajaya drop to 0 in 2025-2026*)",
+         cols = c("#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00",
+                  "#56B4E9", "#004D40", "#882255", "#332288", "#666666"),
+         lty = c(1, 2, 1, 4, 2, 5, 1, 3, 2, 4), pch = c(16, 17, 15, 18, 1, 2, 0, 5, 4, 8))
+  )
+
+  for (p in panels) {
+    vals <- t(p$mat)
+    labels <- rownames(p$mat)
+    y_upper <- max(vals) * 1.18 + .Machine$double.eps
+    matplot(years_vec, vals, type = "o", lty = p$lty, pch = p$pch, col = p$cols,
+            lwd = 2.2, cex = 0.85, xaxt = "n", yaxt = "n",
+            ylim = c(0, y_upper), xlab = "", ylab = "", main = p$title)
+    grid(nx = NA, ny = NULL, col = "grey88", lty = "dotted")
+    axis(1, at = years_vec, labels = c(2019:2025, "2026*"))
+    ticks <- axTicks(2)
+    axis(2, at = ticks,
+         labels = format(round(ticks), big.mark = ",", scientific = FALSE, trim = TRUE),
+         las = 1)
+    mtext("Registration year", side = 1, line = 2.6, cex = 0.85)
+    mtext("Registrations (vehicles)", side = 2, line = 5.2, cex = 0.85)
+    usr <- par("usr")
+    legend(x = usr[2] + (usr[2] - usr[1]) * 0.025, y = usr[4],
+           xjust = 0, yjust = 1, xpd = NA,
+           legend = labels, col = p$cols, lty = p$lty, pch = p$pch,
+           lwd = 2.0, bty = "n", cex = 0.88, y.intersp = 1.05)
+  }
+
+  mtext("Annual Vehicle Registration Trends by JPJ Office Channel, 2019-2026",
+        outer = TRUE, side = 3, line = 1.2, font = 2, cex = 1.25)
+  mtext("*2026 covers January-October only; 2019-2025 are full calendar years. Source: supplied eLearn JPJ datasets.",
+        outer = TRUE, side = 1, line = 1.0, cex = 0.82)
+  mtext("Each panel uses its own y-axis scale so state JPJ office trends remain readable alongside Rakan Niaga (85.4% of total).",
+        outer = TRUE, side = 1, line = 2.2, cex = 0.82)
+}
+q1_plot_trends(q1_counts, q1_years,
+               file.path("outputs", "q1_office_registrations_trends.png"))
+
+# Q1 integrity assertions.
+stopifnot(sum(q1_counts) == q1_n_rows,
+          sum(q1_long$registrations) == q1_n_rows,
+          sum(q1_wide$total_2019_2026) == q1_n_rows,
+          nrow(q1_counts) == length(q1_offices),
+          all(abs(colSums(q1_annual_pct) - 100) < 1e-8))
+if (file.exists(file.path("outputs", "cleaning_summary.csv"))) {
+  q1_baseline <- read.csv(file.path("outputs", "cleaning_summary.csv"))
+  stopifnot(all(q1_year_totals == q1_baseline$retained[match(q1_years, q1_baseline$source_year)]))
+}
+message("Q1 checks passed: all 17 offices (including Rakan Niaga) reconcile across 2019-2026.")
 
 # 2. Top five brands in Pulau Pinang (owner: __________) ---------------------
-# Normalize maker labels here; shared data retains the source spelling and case.
-q2_data <- cars
-q2_data$maker <- trimws(gsub("[[:space:]]+", " ", q2_data$maker))
-q2_data$maker[!is.na(q2_data$maker) & q2_data$maker == ""] <- NA_character_
-q2_data$maker <- toupper(q2_data$maker)
-q2_data$state <- trimws(gsub("[[:space:]]+", " ", q2_data$state))
-q2_data$state[!is.na(q2_data$state) & q2_data$state == ""] <- NA_character_
-q2_data$state <- sub("^W\\.P\\. +", "", q2_data$state, ignore.case = TRUE)
-# TODO: Filter case-insensitive state == "Pulau Pinang" and year %in% 2019:2021.
-# TODO: Count by maker within each year; define treatment of ties/missing makers.
-# TODO: Select the top five for EACH year and plot the three-year comparison.
+# Run Section 2 after Section 0 using in-memory cars, or standalone from
+# outputs/cars_clean.csv. Maker and state cleanup stay local to Q2.
+if (exists("cars", inherits = FALSE) && is.data.frame(cars) &&
+    all(c("year", "state_raw", "maker_raw") %in% names(cars))) {
+  q2_data <- cars[, c("year", "state_raw", "maker_raw"), drop = FALSE]
+} else {
+  q2_file <- file.path("outputs", "cars_clean.csv")
+  if (!file.exists(q2_file)) stop("Q2 requires in-memory cars or outputs/cars_clean.csv.")
+  q2_columns <- names(read.csv(q2_file, nrows = 0, check.names = FALSE))
+  stopifnot(all(c("year", "state_raw", "maker_raw") %in% q2_columns))
+  q2_classes <- ifelse(q2_columns == "year", "integer",
+                       ifelse(q2_columns %in% c("state_raw", "maker_raw"), "character", "NULL"))
+  q2_data <- read.csv(q2_file, colClasses = q2_classes, na.strings = NULL,
+                      check.names = FALSE, strip.white = FALSE)
+}
+stopifnot(nrow(q2_data) > 0, !anyNA(q2_data$year))
+
+# Normalize state labels on unique values, then filter to Pulau Pinang (2019-2021).
+q2_state_unique <- unique(q2_data$state_raw)
+q2_state_norm <- trimws(gsub("[[:space:]]+", " ", q2_state_unique))
+q2_state_norm[!is.na(q2_state_norm) & q2_state_norm == ""] <- NA_character_
+q2_state_norm <- sub("^W\\.P\\. +", "", q2_state_norm, ignore.case = TRUE)
+q2_state_clean <- q2_state_norm[match(q2_data$state_raw, q2_state_unique)]
+
+q2_years <- 2019:2021
+q2_pp <- q2_data[
+  !is.na(q2_state_clean) & tolower(q2_state_clean) == "pulau pinang" &
+    q2_data$year %in% q2_years,
+  , drop = FALSE
+]
+stopifnot(nrow(q2_pp) > 0)
+
+# Normalize maker labels (collapse whitespace, convert blanks to NA, uppercase).
+q2_pp$maker <- trimws(gsub("[[:space:]]+", " ", q2_pp$maker_raw))
+q2_pp$maker[!is.na(q2_pp$maker) & q2_pp$maker == ""] <- NA_character_
+q2_pp$maker <- toupper(q2_pp$maker)
+
+# Missing-maker policy: document missing count and exclude missing makers from brand
+# ranking while retaining all Pulau Pinang registrations in the annual total denominator.
+q2_missing_makers <- sum(is.na(q2_pp$maker))
+cat("\nQ2 Pulau Pinang (2019-2021) total registrations:", nrow(q2_pp), "\n")
+cat("Q2 missing maker labels:", q2_missing_makers, "\n")
+
+# Tie policy: select top 5 brands per year; if a tie occurs at 5th place, retain
+# all brands tied at the 5th-place count and flag tie_at_fifth = TRUE.
+q2_top5_list <- lapply(q2_years, function(yr) {
+  yr_rows <- q2_pp[q2_pp$year == yr, , drop = FALSE]
+  yr_total <- nrow(yr_rows)
+  valid_makers <- yr_rows$maker[!is.na(yr_rows$maker)]
+  counts <- sort(table(valid_makers), decreasing = TRUE)
+  # Break any count ties alphabetically for deterministic ordering.
+  counts <- counts[order(-as.integer(counts), names(counts))]
+  stopifnot(length(counts) >= 5L)
+  fifth_count <- as.integer(counts[5])
+  has_tie_at_fifth <- length(counts) > 5L && as.integer(counts[6]) == fifth_count
+  selected <- counts[as.integer(counts) >= fifth_count]
+
+  data.frame(
+    year = yr,
+    rank = rank(-as.integer(selected), ties.method = "min"),
+    maker = names(selected),
+    registrations = as.integer(selected),
+    year_total_registrations = yr_total,
+    year_share_pct = round(as.integer(selected) / yr_total * 100, 2),
+    tie_at_fifth = has_tie_at_fifth,
+    row.names = NULL,
+    stringsAsFactors = FALSE
+  )
+})
+q2_top5 <- do.call(rbind, q2_top5_list)
+dir.create("outputs", recursive = TRUE, showWarnings = FALSE)
+write.csv(q2_top5, file.path("outputs", "q2_pulau_pinang_top5_brands.csv"), row.names = FALSE)
+
+cat("\nQ2 Top 5 registered vehicle brands in Pulau Pinang (2019-2021):\n")
+print(q2_top5, row.names = FALSE)
+cat("Ties at 5th place:", any(q2_top5$tie_at_fifth), "\n")
+
+# Visual 2: Three-panel horizontal bar chart comparing each year's top 5 brands
+# on a shared x-axis scale with consistent brand colours across years.
+q2_plot_top5 <- function(top5_df, years_vec, missing_count, filename) {
+  png(filename, width = 2250, height = 1050, res = 150)
+  on.exit(dev.off())
+  par(mfrow = c(1, length(years_vec)), mar = c(4.8, 8.8, 3.6, 1.8), oma = c(4.6, 0.5, 3.8, 0.5))
+
+  # Assign a consistent colorblind-safe colour to every brand appearing in any year's top 5.
+  all_brands <- names(sort(tapply(top5_df$registrations, top5_df$maker, sum), decreasing = TRUE))
+  base_cols <- c("#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9", "#882255", "#44AA99")
+  brand_cols <- setNames(rep(base_cols, length.out = length(all_brands)), all_brands)
+  pretty_name <- function(x) {
+    ifelse(x == "BMW", "BMW", tools::toTitleCase(tolower(x)))
+  }
+
+  x_max <- ceiling(max(top5_df$registrations) * 1.38 / 200) * 200
+  for (yr in years_vec) {
+    sub_df <- top5_df[top5_df$year == yr, , drop = FALSE]
+    # Reverse order so rank #1 sits at the top of the horizontal bar chart.
+    sub_rev <- sub_df[nrow(sub_df):1, , drop = FALSE]
+    yr_total <- sub_df$year_total_registrations[1]
+
+    bp <- barplot(
+      sub_rev$registrations,
+      horiz = TRUE,
+      names.arg = pretty_name(sub_rev$maker),
+      las = 1,
+      col = brand_cols[sub_rev$maker],
+      border = NA,
+      xlim = c(0, x_max),
+      xaxt = "n",
+      xlab = "",
+      main = paste0(yr, "  (Total: ", format(yr_total, big.mark = ","), " vehicles)"),
+      cex.names = 1.02,
+      cex.main = 1.08
+    )
+    grid(nx = NULL, ny = NA, col = "grey88", lty = "dotted")
+    # Redraw bars cleanly over vertical gridlines.
+    barplot(
+      sub_rev$registrations,
+      horiz = TRUE,
+      add = TRUE,
+      axes = FALSE,
+      col = brand_cols[sub_rev$maker],
+      border = NA
+    )
+    ticks <- axTicks(1)
+    axis(1, at = ticks, labels = format(ticks, big.mark = ",", trim = TRUE), cex.axis = 0.92)
+    mtext("Registered vehicles", side = 1, line = 2.8, cex = 0.88)
+
+    bar_labels <- paste0(
+      format(sub_rev$registrations, big.mark = ",", trim = TRUE),
+      " (", formatC(sub_rev$year_share_pct, format = "f", digits = 1), "%)"
+    )
+    text(x = sub_rev$registrations + x_max * 0.02, y = bp,
+         labels = bar_labels, adj = 0, cex = 0.88, font = 1, col = "#1A1A1A")
+  }
+
+  mtext("Top Five Registered Vehicle Brands in Pulau Pinang JPJ Office, 2019-2021",
+        outer = TRUE, side = 3, line = 1.6, font = 2, cex = 1.32)
+  mtext("Ranked separately for each year on a shared horizontal scale; percentages show share of Pulau Pinang annual total",
+        outer = TRUE, side = 3, line = 0.2, cex = 0.90, col = "grey30")
+
+  # Shared brand colour legend across the bottom margin.
+  par(fig = c(0, 1, 0, 1), oma = c(0, 0, 0, 0), mar = c(0, 0, 0, 0), new = TRUE)
+  plot.new()
+  legend("bottom", inset = c(0, 0.065), horiz = TRUE, bty = "n",
+         legend = pretty_name(all_brands), fill = brand_cols[all_brands],
+         border = NA, cex = 0.92, x.intersp = 0.6, text.width = NA)
+  mtext(paste0("Scope: Pulau Pinang state JPJ office only (Rakan Niaga excluded). Missing makers: ",
+               missing_count, "; ties at 5th place: ",
+               if (any(top5_df$tie_at_fifth)) "Yes" else "None",
+               ". Source: supplied eLearn JPJ datasets (2019-2021 full years)."),
+        side = 1, line = -1.2, cex = 0.82, col = "grey25")
+}
+q2_plot_top5(q2_top5, q2_years, q2_missing_makers,
+             file.path("outputs", "q2_pulau_pinang_top5_brands.png"))
+
+# Q2 integrity assertions.
+q2_year_totals <- tapply(q2_pp$year, q2_pp$year, length)
+stopifnot(nrow(q2_pp) == sum(q2_year_totals),
+          all(q2_years %in% unique(q2_top5$year)),
+          all(q2_top5$registrations > 0),
+          all(q2_top5$year_share_pct > 0 & q2_top5$year_share_pct <= 100),
+          all(q2_top5$year_total_registrations == as.integer(q2_year_totals[as.character(q2_top5$year)])))
+if (exists("q1_counts", inherits = FALSE)) {
+  stopifnot(all(as.integer(q2_year_totals[as.character(q2_years)]) ==
+                  as.integer(q1_counts["Pulau Pinang", as.character(q2_years)])))
+}
+message("Q2 checks passed: top five Pulau Pinang brands verified for 2019, 2020, and 2021.")
 
 # 3. Favourite colour by region (owner: Tan Jia Hong) -------------------------
 # Keep state and colour cleanup in this question's copy of the prepared data.

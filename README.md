@@ -22,6 +22,13 @@ The preparation script has been run successfully on all eight supplied files: 5,
 
 Q1 includes Rakan Niaga; Q2 filters Pulau Pinang and 2019–2021; Q3 excludes Rakan Niaga and uses the specified regions. Q4 owns justified fuel grouping and both count/share charts. Q5 owns the maker-country mapping and annual share changes. Keep 2026 labelled as January–October throughout.
 
+## Run Question 1 and Question 2 without cleaning again
+
+In RStudio (or a fresh R session), run Section 1 or Section 2 directly to reuse `outputs/cars_clean.csv` without rerunning Section 0. When the full `assignment.R` script is sourced, both sections reuse the in-memory `cars` dataset instead.
+
+- **Section 1** canonicalizes office labels locally (`W.P.` prefix removed), verifies zero unknown state labels, counts registrations across all 16 state/federal territory JPJ offices plus `Rakan Niaga` for `2019–2026` (2026: January–October), and writes `outputs/q1_office_registrations_long.csv`, `outputs/q1_office_registrations_wide.csv`, `outputs/q1_office_registrations_heatmap.png`, and `outputs/q1_office_registrations_trends.png`.
+- **Section 2** filters to the `Pulau Pinang` JPJ office for `2019–2021`, normalizes maker labels locally, checks for missing makers and 5th-place ties, and writes `outputs/q2_pulau_pinang_top5_brands.csv` and `outputs/q2_pulau_pinang_top5_brands.png`.
+
 ## Run Question 4 without cleaning again
 
 In RStudio, select Section 4 through the Q4(a) inventory block to print the raw fuel labels. It reads only `year` and `fuel_raw` from the existing `outputs/cars_clean.csv`. It does not depend on the shared `cars` object. Do not source the whole file when you only want Q4, because Section 0 regenerates the combined dataset.
