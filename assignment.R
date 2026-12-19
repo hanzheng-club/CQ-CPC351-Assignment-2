@@ -779,21 +779,34 @@ stopifnot(
 message("Q3 checks passed: regional colour counts and shares reconcile across all five regions.")
 
 # 4. Non-petrol vehicle adoption (owner: __________) -------------------------
-# Run through Q4(a) to inspect the existing CSV; sourcing the whole script reruns Section 0.
-# Fuel-label handling belongs here and never changes shared cars.
-q4_file <- file.path("outputs", "cars_clean.csv")
-if (!file.exists(q4_file)) stop("Q4 requires the existing outputs/cars_clean.csv.")
-# Read only the shared year and untouched source fuel label; no new package is needed.
-q4_columns <- names(read.csv(q4_file, nrows = 0, check.names = FALSE))
-stopifnot(all(c("year", "fuel_raw") %in% q4_columns))
-q4_classes <- ifelse(q4_columns == "year", "integer",
-                     ifelse(q4_columns == "fuel_raw", "character", "NULL"))
-q4_data <- read.csv(q4_file, colClasses = q4_classes, na.strings = "")
+# Run Section 4 after Section 0 using in-memory cars, or standalone from
+# outputs/cars_clean.csv. Fuel-label inspection and grouping stay local to Q4.
+if (exists("cars", inherits = FALSE) && is.data.frame(cars) &&
+    all(c("year", "fuel_raw") %in% names(cars))) {
+  q4_data <- cars[, c("year", "fuel_raw"), drop = FALSE]
+  q4_data$fuel_raw[!is.na(q4_data$fuel_raw) & q4_data$fuel_raw == ""] <- NA_character_
+} else {
+  q4_file <- file.path("outputs", "cars_clean.csv")
+  if (!file.exists(q4_file)) stop("Q4 requires in-memory cars or outputs/cars_clean.csv.")
+  q4_columns <- names(read.csv(q4_file, nrows = 0, check.names = FALSE))
+  stopifnot(all(c("year", "fuel_raw") %in% q4_columns))
+  q4_classes <- ifelse(q4_columns == "year", "integer",
+                       ifelse(q4_columns == "fuel_raw", "character", "NULL"))
+  q4_data <- read.csv(q4_file, colClasses = q4_classes, na.strings = "",
+                      check.names = FALSE, strip.white = FALSE)
+}
 stopifnot(nrow(q4_data) > 0, !anyNA(q4_data$year), all(q4_data$year %in% 2019:2026))
-if (exists("q4_mapping", inherits = FALSE)) rm(q4_mapping)
 
-# Q4(a): Start again here.
-# First inventory each original label, then apply the agreed analysis grouping.
+# Q4(a): Inventory every unique raw fuel label and apply the analysis grouping.
+# Grouping logic (derived strictly from observed labels in the 2019-2026* data):
+# - Keep primary categories separate: petrol -> Petrol only; electric -> Electric;
+#   hybrid_petrol -> Petrol hybrid; hybrid_diesel -> Diesel hybrid;
+#   greendiesel -> Green diesel; diesel -> Diesel; hydrogen -> Hydrogen.
+# - Combine rare dual-fuel variants with their base fuel family:
+#   diesel_ng (1) -> Diesel; greendiesel_ng (9) -> Green diesel;
+#   petrol_ng (97) & petrol_lng (24) -> Petrol + gas (bi-fuel petrol/gas).
+# - Map opaque/missing labels (other = 14, plus any NA) to Unclassified so they
+#   remain visible in the all-registrations denominator without guessing fuel type.
 q4_label_counts <- as.data.frame(table(q4_data$fuel_raw, useNA = "ifany"),
                                  stringsAsFactors = FALSE)
 names(q4_label_counts) <- c("fuel_label", "registrations")
@@ -821,7 +834,7 @@ q4a_match <- match(q4_label_counts$fuel_label, q4a_mapping$fuel_label)
 q4_label_counts$fuel_group <- q4a_mapping$fuel_group[q4a_match]
 q4a_group_counts <- aggregate(registrations ~ fuel_group, q4_label_counts, sum)
 
-cat("Number of unique raw fuel labels:", nrow(q4_label_counts), "\n\n")
+cat("\nQ4(a) number of unique raw fuel labels:", nrow(q4_label_counts), "\n\n")
 cat("Raw labels and their registration counts:\n")
 print(q4_label_counts[c("fuel_label", "registrations")], row.names = FALSE)
 cat("\nGrouped totals across the eight supplied years:\n")
@@ -829,12 +842,7 @@ print(q4a_group_counts, row.names = FALSE)
 cat("\nQ4(a) label-to-group decisions:\n")
 print(q4_label_counts[c("fuel_label", "fuel_group")], row.names = FALSE)
 
-
-
-
-
-
-# Q4(b): Annual counts and shares by the Q4(a) groups.
+# Q4(b): Annual counts and percentage shares by Q4(a) fuel group (2019-2026*).
 q4a_row_match <- match(q4_data$fuel_raw, q4a_mapping$fuel_label)
 if (anyNA(q4a_row_match)) stop("Q4(a) mapping does not cover every fuel label in the data.")
 q4_data$fuel_group <- q4a_mapping$fuel_group[q4a_row_match]
@@ -848,56 +856,163 @@ q4_annual <- as.data.frame(q4_counts, stringsAsFactors = FALSE)
 names(q4_annual) <- c("year", "fuel_group", "registrations")
 q4_annual$total_registrations <- rep(as.numeric(q4_totals), times = ncol(q4_counts))
 q4_annual$percentage <- as.vector(q4_percent)
-write.csv(q4_annual, "outputs/q4_annual_fuel.csv", row.names = FALSE)
+dir.create("outputs", recursive = TRUE, showWarnings = FALSE)
+write.csv(q4_annual, file.path("outputs", "q4_annual_fuel.csv"), row.names = FALSE)
 
-# Plot larger and smaller groups in separate panels so the smaller trends remain visible.
-q4_main <- c("Petrol only", "Green diesel", "Electric", "Petrol hybrid", "Diesel")
-q4_rare <- setdiff(q4_groups, q4_main)
-q4_colours <- setNames(c("#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7",
-                         "#56B4E9", "#999999", "#000000", "#F0E442"), q4_groups)
+# Visuals 4a & 4b: Three-panel annual line charts separating Petrol only,
+# mid-tier non-petrol groups, and rare/unclassified groups onto distinct y-axis
+# scales so non-petrol adoption trends are clearly visible.
+q4_panel1 <- "Petrol only"
+q4_panel2 <- c("Green diesel", "Electric", "Petrol hybrid", "Diesel")
+q4_panel3 <- c("Diesel hybrid", "Petrol + gas", "Unclassified", "Hydrogen")
+stopifnot(setequal(c(q4_panel1, q4_panel2, q4_panel3), q4_groups))
+
+q4_colours <- c(
+  "Petrol only"   = "#222222",
+  "Green diesel"  = "#009E73",
+  "Electric"      = "#0072B2",
+  "Petrol hybrid" = "#D55E00",
+  "Diesel"        = "#CC79A7",
+  "Diesel hybrid" = "#882255",
+  "Petrol + gas"  = "#E69F00",
+  "Unclassified"  = "#666666",
+  "Hydrogen"      = "#56B4E9"
+)
+q4_lty <- c(
+  "Petrol only"   = 1,
+  "Green diesel"  = 1,
+  "Electric"      = 1,
+  "Petrol hybrid" = 2,
+  "Diesel"        = 4,
+  "Diesel hybrid" = 1,
+  "Petrol + gas"  = 2,
+  "Unclassified"  = 4,
+  "Hydrogen"      = 3
+)
+q4_pch <- c(
+  "Petrol only"   = 16,
+  "Green diesel"  = 17,
+  "Electric"      = 15,
+  "Petrol hybrid" = 18,
+  "Diesel"        = 1,
+  "Diesel hybrid" = 16,
+  "Petrol + gas"  = 17,
+  "Unclassified"  = 15,
+  "Hydrogen"      = 18
+)
+
 q4_plot <- function(values, filename, title, percentage = FALSE) {
-  png(filename, width = 1800, height = 1400, res = 150)
+  png(filename, width = 2100, height = 2100, res = 150)
   on.exit(dev.off())
-  par(mfrow = c(2, 1), mar = c(5, 7, 3, 10), oma = c(3, 0, 3, 0))
-  for (groups in list(q4_main, q4_rare)) {
-    panel_values <- values[, groups, drop = FALSE]
-    matplot(q4_years, panel_values, type = "o", lty = 1,
-            pch = seq_along(groups) + 14,
-            col = q4_colours[groups], lwd = 2, cex = 0.8, xaxt = "n", yaxt = "n",
-            ylim = c(0, max(panel_values) * 1.18 + .Machine$double.eps),
-            xlab = "", ylab = "",
-            main = if (identical(groups, q4_main)) "Larger registration groups" else "Smaller groups (separate y-axis scale)")
+  par(mfrow = c(3, 1), mar = c(4.2, 6.8, 3.0, 13.5), oma = c(3.5, 0.5, 3.5, 0.5))
+
+  panels <- list(
+    list(groups = q4_panel1,
+         title = "Panel A: Petrol only (dominant baseline fuel)"),
+    list(groups = q4_panel2,
+         title = "Panel B: Mid-tier non-petrol groups (separate y-axis scale)"),
+    list(groups = q4_panel3,
+         title = "Panel C: Rare / unclassified groups (separate y-axis scale)")
+  )
+
+  for (p in panels) {
+    g <- p$groups
+    panel_values <- values[, g, drop = FALSE]
+    y_upper <- max(panel_values) * 1.18 + .Machine$double.eps
+    if (percentage && max(panel_values) > 80) y_upper <- 105
+    matplot(q4_years, panel_values, type = "o",
+            lty = q4_lty[g], pch = q4_pch[g], col = q4_colours[g],
+            lwd = 2.2, cex = 0.85, xaxt = "n", yaxt = "n",
+            ylim = c(0, y_upper), xlab = "", ylab = "", main = p$title)
+    grid(nx = NA, ny = NULL, col = "grey88", lty = "dotted")
     axis(1, at = q4_years, labels = c(2019:2025, "2026*"))
     q4_ticks <- axTicks(2)
-    q4_tick_labels <- if (percentage) format(q4_ticks, scientific = FALSE, trim = TRUE, digits = 3) else
+    q4_tick_labels <- if (percentage) {
+      format(q4_ticks, scientific = FALSE, trim = TRUE, digits = 3)
+    } else {
       format(round(q4_ticks), big.mark = ",", scientific = FALSE, trim = TRUE)
+    }
     axis(2, at = q4_ticks, labels = q4_tick_labels, las = 1)
-    mtext("Registration year", side = 1, line = 3, cex = 0.85)
+    mtext("Registration year", side = 1, line = 2.6, cex = 0.85)
     mtext(if (percentage) "Share of all registrations (%)" else "Registrations (vehicles)",
-          side = 2, line = 5, cex = 0.85)
-    legend("topright", inset = c(-0.15, 0), xpd = NA,
-           legend = groups, col = q4_colours[groups], lty = 1,
-           pch = seq_along(groups) + 14, lwd = 2, bty = "n", cex = 0.85, ncol = 1)
+          side = 2, line = 5.2, cex = 0.85)
+    usr <- par("usr")
+    legend(x = usr[2] + (usr[2] - usr[1]) * 0.025, y = usr[4],
+           xjust = 0, yjust = 1, xpd = NA,
+           legend = g, col = q4_colours[g], lty = q4_lty[g], pch = q4_pch[g],
+           lwd = 2.0, bty = "n", cex = 0.92, y.intersp = 1.12)
   }
-  mtext(title, outer = TRUE, side = 3, line = 1, font = 2, cex = 1.2)
-  mtext("*2026: January-October only; 2019-2025: full years. Source: supplied eLearn data.",
-        outer = TRUE, side = 1, line = 1, cex = 0.8)
-  mtext("Percent denominator: all registrations in each year, including Unclassified.",
-        outer = TRUE, side = 1, line = 2, cex = 0.8)
+
+  mtext(title, outer = TRUE, side = 3, line = 1.2, font = 2, cex = 1.25)
+  mtext("*2026 covers January-October only; 2019-2025 are full calendar years. Source: supplied eLearn JPJ datasets.",
+        outer = TRUE, side = 1, line = 1.0, cex = 0.82)
+  footnote_line2 <- if (percentage) {
+    "Denominator: all retained registrations in each year (including Unclassified). Separate y-axis scales per panel."
+  } else {
+    "Raw annual registration counts (vehicles), including Unclassified. Separate y-axis scales per panel."
+  }
+  mtext(footnote_line2, outer = TRUE, side = 1, line = 2.2, cex = 0.82)
 }
-q4_plot(q4_counts, "outputs/q4_fuel_counts.png", "Annual registration counts by fuel group, 2019-2026")
-q4_plot(q4_percent, "outputs/q4_fuel_percentages.png", "Annual registration shares by fuel group, 2019-2026", TRUE)
-q4_baseline <- read.csv("outputs/cleaning_summary.csv")
+q4_plot(q4_counts, file.path("outputs", "q4_fuel_counts.png"),
+        "Annual Vehicle Registration Counts by Fuel Group, 2019-2026")
+q4_plot(q4_percent, file.path("outputs", "q4_fuel_percentages.png"),
+        "Annual Vehicle Registration Shares by Fuel Group, 2019-2026", TRUE)
+
+# Q4(b) integrity assertions.
+q4_baseline <- read.csv(file.path("outputs", "cleaning_summary.csv"))
 stopifnot(sum(q4_counts) == nrow(q4_data),
           all(q4_totals == q4_baseline$retained[match(q4_years, q4_baseline$source_year)]),
           all(abs(rowSums(q4_percent) - 100) < 1e-8),
           sum(q4_annual$registrations) == nrow(q4_data))
 message("Q4(b) checks passed: annual counts and percentages reconcile to all registrations.")
 
-# Q4(c): Interpret the count and percentage charts and give inventory advice.
-# TODO: Compare counts and shares, including the difference between market size and mix.
-# TODO: Discuss 2026 as a partial year and use the percentage chart for mix comparison.
-# TODO: Justify a dealership inventory recommendation from these results.
+# Q4(c): Key numerical summary supporting the count-vs-share narrative and
+# dealership inventory recommendation in the report.
+# Non-petrol (classified) excludes Petrol only and Unclassified; percentages
+# use all retained registrations per year (including Unclassified).
+q4_non_petrol_groups <- setdiff(q4_groups, c("Petrol only", "Unclassified"))
+q4_non_petrol_counts <- rowSums(q4_counts[, q4_non_petrol_groups, drop = FALSE])
+q4_non_petrol_pct <- q4_non_petrol_counts / q4_totals * 100
+
+q4c_summary <- data.frame(
+  year = c(as.character(2019:2025), "2026*"),
+  total = as.integer(q4_totals),
+  petrol_only = as.integer(q4_counts[, "Petrol only"]),
+  petrol_pct = round(as.numeric(q4_percent[, "Petrol only"]), 2),
+  non_petrol = as.integer(q4_non_petrol_counts),
+  non_petrol_pct = round(as.numeric(q4_non_petrol_pct), 2),
+  electric = as.integer(q4_counts[, "Electric"]),
+  electric_pct = round(as.numeric(q4_percent[, "Electric"]), 2),
+  petrol_hybrid = as.integer(q4_counts[, "Petrol hybrid"]),
+  petrol_hybrid_pct = round(as.numeric(q4_percent[, "Petrol hybrid"]), 2),
+  green_diesel = as.integer(q4_counts[, "Green diesel"]),
+  green_diesel_pct = round(as.numeric(q4_percent[, "Green diesel"]), 2),
+  unclassified = as.integer(q4_counts[, "Unclassified"]),
+  row.names = NULL,
+  stringsAsFactors = FALSE
+)
+cat("\nQ4(c) annual fuel-mix summary (2019-2026*; non_petrol excludes Petrol only & Unclassified):\n")
+print(q4c_summary, row.names = FALSE)
+
+# Highlight full-year 2025 vs. partial 2026* (Jan-Oct) and 2019-2026* shifts.
+cat(sprintf(
+  "\nQ4(c) key shifts (2019 -> 2025 full year -> 2026* Jan-Oct):\n  Total registrations: %s -> %s -> %s (2026* is partial year)\n  Non-petrol share:    %.2f%% -> %.2f%% -> %.2f%% (+%.2f pp vs. 2019)\n  Electric:            %s (%.2f%%) -> %s (%.2f%%) -> %s (%.2f%%)\n  Petrol hybrid:       %s (%.2f%%) -> %s (%.2f%%) -> %s (%.2f%%)\n  Green diesel:        %s (%.2f%%) -> %s (%.2f%%) -> %s (%.2f%%; peak %s in 2023)\n",
+  format(q4_totals["2019"], big.mark = ","),
+  format(q4_totals["2025"], big.mark = ","),
+  format(q4_totals["2026"], big.mark = ","),
+  q4_non_petrol_pct["2019"], q4_non_petrol_pct["2025"], q4_non_petrol_pct["2026"],
+  q4_non_petrol_pct["2026"] - q4_non_petrol_pct["2019"],
+  format(q4_counts["2019", "Electric"], big.mark = ","), q4_percent["2019", "Electric"],
+  format(q4_counts["2025", "Electric"], big.mark = ","), q4_percent["2025", "Electric"],
+  format(q4_counts["2026", "Electric"], big.mark = ","), q4_percent["2026", "Electric"],
+  format(q4_counts["2019", "Petrol hybrid"], big.mark = ","), q4_percent["2019", "Petrol hybrid"],
+  format(q4_counts["2025", "Petrol hybrid"], big.mark = ","), q4_percent["2025", "Petrol hybrid"],
+  format(q4_counts["2026", "Petrol hybrid"], big.mark = ","), q4_percent["2026", "Petrol hybrid"],
+  format(q4_counts["2019", "Green diesel"], big.mark = ","), q4_percent["2019", "Green diesel"],
+  format(q4_counts["2025", "Green diesel"], big.mark = ","), q4_percent["2025", "Green diesel"],
+  format(q4_counts["2026", "Green diesel"], big.mark = ","), q4_percent["2026", "Green diesel"],
+  format(max(q4_counts[, "Green diesel"]), big.mark = ",")
+))
 
 # 5. Brand country of origin ------------------------------------------------
 # Run Section 5 standalone from outputs/cars_clean.csv, or after Section 0 using
