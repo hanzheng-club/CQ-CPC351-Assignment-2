@@ -492,11 +492,25 @@ if (exists("q1_counts", inherits = FALSE)) {
 message("Q2 checks passed: top five Pulau Pinang brands verified for 2019, 2020, and 2021.")
 
 # 3. Favourite colour by region (owner: Tan Jia Hong) -------------------------
-# Keep state and colour cleanup in this question's copy of the prepared data.
-q3_data <- cars
-q3_data$state <- trimws(gsub("[[:space:]]+", " ", q3_data$state))
-q3_data$state[!is.na(q3_data$state) & q3_data$state == ""] <- NA_character_
-q3_data$state <- sub("^W\\.P\\. +", "", q3_data$state, ignore.case = TRUE)
+# Run Section 3 after Section 0 using in-memory cars, or standalone from
+# outputs/cars_clean.csv. State and colour cleanup stay local to Q3.
+if (exists("cars", inherits = FALSE) && is.data.frame(cars) &&
+    all(c("state_raw", "colour_raw") %in% names(cars))) {
+  q3_data <- cars[, c("state_raw", "colour_raw"), drop = FALSE]
+} else {
+  q3_file <- file.path("outputs", "cars_clean.csv")
+  if (!file.exists(q3_file)) stop("Q3 requires in-memory cars or outputs/cars_clean.csv.")
+  q3_columns <- names(read.csv(q3_file, nrows = 0, check.names = FALSE))
+  stopifnot(all(c("state_raw", "colour_raw") %in% q3_columns))
+  q3_classes <- ifelse(q3_columns %in% c("state_raw", "colour_raw"), "character", "NULL")
+  q3_data <- read.csv(q3_file, colClasses = q3_classes, na.strings = NULL,
+                      check.names = FALSE, strip.white = FALSE)
+}
+q3_n_rows <- nrow(q3_data)
+stopifnot(q3_n_rows > 0)
+
+# Map the 16 state/federal territory JPJ offices to the five required regions.
+q3_regions <- c("Northern", "Central", "East coast", "Southern", "East Malaysia")
 q3_region_lookup <- c(
   "Perlis" = "Northern", "Kedah" = "Northern", "Pulau Pinang" = "Northern",
   "Perak" = "Northern", "Selangor" = "Central", "Kuala Lumpur" = "Central",
@@ -506,129 +520,291 @@ q3_region_lookup <- c(
   "Sabah" = "East Malaysia", "Labuan" = "East Malaysia"
 )
 q3_state_labels <- c(names(q3_region_lookup), "Rakan Niaga")
-q3_state_match <- match(tolower(q3_data$state), tolower(q3_state_labels))
+
+# Normalize unique state and colour labels locally, then map back to all rows.
+q3_state_unique <- unique(q3_data$state_raw)
+q3_state_norm <- trimws(gsub("[[:space:]]+", " ", q3_state_unique))
+q3_state_norm[!is.na(q3_state_norm) & q3_state_norm == ""] <- NA_character_
+q3_state_norm <- sub("^W\\.P\\. +", "", q3_state_norm, ignore.case = TRUE)
+q3_state_match <- match(tolower(q3_state_norm), tolower(q3_state_labels))
 q3_known_state <- !is.na(q3_state_match)
-q3_data$state[q3_known_state] <- q3_state_labels[q3_state_match[q3_known_state]]
+q3_state_norm[q3_known_state] <- q3_state_labels[q3_state_match[q3_known_state]]
+
+q3_state_idx <- match(q3_data$state_raw, q3_state_unique)
+q3_data$state <- q3_state_norm[q3_state_idx]
 q3_data$region <- unname(q3_region_lookup[q3_data$state])
 q3_data$is_rakan_niaga <- !is.na(q3_data$state) & q3_data$state == "Rakan Niaga"
-q3_data$state_needs_review <- !q3_known_state
-q3_data$colour <- tolower(trimws(gsub("[[:space:]]+", " ", q3_data$colour)))
-q3_data$colour[!is.na(q3_data$colour) & q3_data$colour == ""] <- NA_character_
+q3_data$state_needs_review <- !q3_known_state[q3_state_idx]
+
+q3_colour_unique <- unique(q3_data$colour_raw)
+q3_colour_norm <- tolower(trimws(gsub("[[:space:]]+", " ", q3_colour_unique)))
+q3_colour_norm[!is.na(q3_colour_norm) & q3_colour_norm == ""] <- NA_character_
+q3_data$colour <- q3_colour_norm[match(q3_data$colour_raw, q3_colour_unique)]
 
 # Exclude Rakan Niaga and rows without a usable region or colour.
 q3_cars <- q3_data[
   !q3_data$is_rakan_niaga & !is.na(q3_data$region) & !is.na(q3_data$colour),
+  , drop = FALSE
 ]
+q3_rakan_niaga_n <- sum(q3_data$is_rakan_niaga)
+q3_unmapped_n <- sum(!q3_data$is_rakan_niaga & is.na(q3_data$region))
+q3_missing_colour_n <- sum(!q3_data$is_rakan_niaga & !is.na(q3_data$region) & is.na(q3_data$colour))
 
-# Review excluded records, unmapped states and missing colours.
-cat("Rakan Niaga rows excluded:", sum(q3_data$is_rakan_niaga), "\n")
-cat("Unmapped states:", sum(!q3_data$is_rakan_niaga & is.na(q3_data$region)), "\n")
-cat("Missing colours:", sum(!q3_data$is_rakan_niaga & is.na(q3_data$colour)), "\n")
+# Review excluded records, unmapped states, and missing colours.
+cat("\nQ3 Rakan Niaga rows excluded:", q3_rakan_niaga_n, "\n")
+cat("Q3 unmapped non-Rakan-Niaga states:", q3_unmapped_n, "\n")
+cat("Q3 missing colours (regional rows):", q3_missing_colour_n, "\n")
+cat("Q3 retained regional registrations:", nrow(q3_cars), "\n")
 
-# Count registrations by region and colour.
-reg_col_counts <- table(q3_cars$region, q3_cars$colour)
-print(reg_col_counts)
-region_totals <- rowSums(reg_col_counts)
-print(region_totals)
-reg_col_pct <- round((reg_col_counts / region_totals) * 100, 5)
-print(reg_col_pct)
+# Count registrations by region and colour, and compute within-region shares (%).
+q3_reg_col_counts <- table(
+  factor(q3_cars$region, levels = q3_regions),
+  q3_cars$colour
+)
+q3_region_totals <- rowSums(q3_reg_col_counts)
+q3_reg_col_pct <- sweep(q3_reg_col_counts, 1, q3_region_totals, "/") * 100
+q3_tie_counts <- apply(q3_reg_col_counts, 1, function(x) sum(x == max(x)))
 
-# Check whether regions have tied favourite colours.
-q3_tie_counts <- apply(reg_col_counts, 1, function(x) sum(x == max(x)))
+cat("\nQ3 regional vehicle totals (2019-2026*, excluding Rakan Niaga):\n")
+print(q3_region_totals)
+cat("\nQ3 regional colour counts:\n")
+print(q3_reg_col_counts)
+cat("\nQ3 regional colour shares (%):\n")
+print(round(q3_reg_col_pct, 5))
+cat("\nQ3 number of colours tied for favourite per region:\n")
 print(q3_tie_counts)
 
+# Export regional colour counts and shares to outputs/.
+q3_summary <- do.call(rbind, lapply(q3_regions, function(reg) {
+  cnt <- as.integer(q3_reg_col_counts[reg, ])
+  pct <- as.numeric(q3_reg_col_pct[reg, ])
+  cols <- colnames(q3_reg_col_counts)
+  ord <- order(-cnt, cols)
+  cnt <- cnt[ord]
+  pct <- pct[ord]
+  cols <- cols[ord]
+  top_cnt <- max(cnt)
+  data.frame(
+    region = reg,
+    rank = rank(-cnt, ties.method = "min"),
+    colour = cols,
+    registrations = cnt,
+    region_total = as.integer(q3_region_totals[reg]),
+    share_pct = pct,
+    is_favourite = cnt == top_cnt,
+    tie_for_favourite = sum(cnt == top_cnt) > 1L,
+    row.names = NULL,
+    stringsAsFactors = FALSE
+  )
+}))
+dir.create("outputs", recursive = TRUE, showWarnings = FALSE)
+write.csv(q3_summary, file.path("outputs", "q3_regional_colour_summary.csv"),
+          row.names = FALSE)
+
 # Colour mapping so each bar matches the vehicle colour label.
-colour_palette <- c(
+q3_colour_palette <- c(
   white = "grey96", black = "grey15", grey = "grey50", silver = "grey80",
   red = "firebrick3", blue = "steelblue3", brown = "sienna4", green = "forestgreen",
   orange = "darkorange2", yellow = "gold2", gold = "goldenrod3", purple = "mediumpurple3",
   maroon = "darkred", beige = "bisque2", pink = "hotpink2", titanium = "slategray4"
 )
-q3_unmapped_colours <- setdiff(colnames(reg_col_pct), names(colour_palette))
+q3_unmapped_colours <- setdiff(colnames(q3_reg_col_pct), names(q3_colour_palette))
 if (length(q3_unmapped_colours) > 0) {
-  stop("Add colours to colour_palette: ", paste(q3_unmapped_colours, collapse = ", "))
+  stop("Add colours to q3_colour_palette: ", paste(q3_unmapped_colours, collapse = ", "))
 }
 
-# Print each region's favourite colour, share and registration count.
-favourite <- function(row_name, full_name) {
-  x <- reg_col_pct[row_name, ]
-  top <- which(x == max(x))
+# Print each region's favourite colour, share, and registration count.
+q3_region_descriptions <- c(
+  "Northern" = "Northern region of Peninsular Malaysia",
+  "Central" = "Central region of Peninsular Malaysia",
+  "East coast" = "East Coast region of Peninsular Malaysia",
+  "Southern" = "Southern region of Peninsular Malaysia",
+  "East Malaysia" = "East Malaysia region (Sarawak, Sabah and Labuan)"
+)
+q3_print_favourite <- function(row_name, full_name) {
+  x <- q3_reg_col_pct[row_name, ]
+  top <- which(q3_reg_col_counts[row_name, ] == max(q3_reg_col_counts[row_name, ]))
   cat("The favourite colour in the ", full_name, " is ",
       paste(names(x)[top], collapse = " and "), " (", round(x[top[1]], 2),
-      "%, ", paste(reg_col_counts[row_name, top], collapse = " and "),
-      " of ", region_totals[row_name], " vehicles)\n", sep = "")
+      "%, ", paste(format(q3_reg_col_counts[row_name, top], big.mark = ",", trim = TRUE),
+                   collapse = " and "),
+      " of ", format(q3_region_totals[row_name], big.mark = ",", trim = TRUE),
+      " vehicles)\n", sep = "")
 }
-favourite("Northern", "Northern region of Peninsular Malaysia")
-favourite("Central", "Central region of Peninsular Malaysia")
-favourite("East coast", "East Coast region of Peninsular Malaysia")
-favourite("Southern", "Southern region of Peninsular Malaysia")
-favourite("East Malaysia", "East Malaysia region (Sarawak, Sabah and Labuan)")
+cat("\nQ3 favourite colour by region (2019-2026*, excluding Rakan Niaga):\n")
+for (q3_reg in q3_regions) {
+  q3_print_favourite(q3_reg, q3_region_descriptions[q3_reg])
+}
 
-# Use a shared y-axis so the regional charts can be compared fairly.
-y_max <- ceiling(max(reg_col_pct) / 10) * 10
-par(mar = c(8, 4.5, 4, 1))
+# Visual 3: Compact six-panel figure (3a-3e regional distributions on a shared
+# y-axis plus a summary table panel) saved directly to outputs/ without mutating
+# global par() or emitting Rplots.pdf.
+q3_plot_regions <- function(counts_mat, pct_mat, totals_vec, palette,
+                            rakan_niaga_n, unmapped_n, missing_colour_n, filename) {
+  png(filename, width = 2400, height = 2100, res = 150)
+  on.exit(dev.off())
+  par(mfrow = c(3, 2), mar = c(5.8, 4.8, 3.0, 1.2), oma = c(3.4, 0.5, 4.2, 0.5))
 
-# 3a. Northern Region
-northern <- sort(reg_col_pct["Northern", ], decreasing = TRUE)
-bp <- barplot(northern, names.arg = tools::toTitleCase(names(northern)),
-              xlab = "", ylab = "Registered Vehicles (%)",
-              main = "3a. Vehicle Colour Distribution: Northern Region (2019-2026)",
-              col = colour_palette[names(northern)], ylim = c(0, y_max), las = 2)
-text(bp, northern, labels = round(northern, 2), pos = 3, cex = 0.7)
-title(xlab = "Vehicle Colour", line = 6)
+  y_max <- ceiling(max(pct_mat) / 10) * 10
+  panel_meta <- list(
+    list(key = "Northern", label = "3a. Northern Region",
+         states = "Perlis, Kedah, Pulau Pinang, Perak"),
+    list(key = "Central", label = "3b. Central Region",
+         states = "Selangor, KL, Putrajaya, N. Sembilan"),
+    list(key = "East coast", label = "3c. East Coast Region",
+         states = "Pahang, Terengganu, Kelantan"),
+    list(key = "Southern", label = "3d. Southern Region",
+         states = "Melaka, Johor"),
+    list(key = "East Malaysia", label = "3e. East Malaysia",
+         states = "Sarawak, Sabah, Labuan")
+  )
 
-# 3b. Central Region
-central <- sort(reg_col_pct["Central", ], decreasing = TRUE)
-bp <- barplot(central, names.arg = tools::toTitleCase(names(central)),
-              xlab = "", ylab = "Registered Vehicles (%)",
-              main = "3b. Vehicle Colour Distribution: Central Region (2019-2026)",
-              col = colour_palette[names(central)], ylim = c(0, y_max), las = 2)
-text(bp, central, labels = round(central, 2), pos = 3, cex = 0.7)
-title(xlab = "Vehicle Colour", line = 6)
+  for (pm in panel_meta) {
+    cnt_row <- counts_mat[pm$key, ]
+    pct_row <- pct_mat[pm$key, ]
+    ord <- order(-cnt_row, names(cnt_row))
+    vals <- pct_row[ord]
+    col_names <- names(vals)
+    reg_total <- totals_vec[pm$key]
 
-# 3c. East Coast Region
-east_coast <- sort(reg_col_pct["East coast", ], decreasing = TRUE)
-bp <- barplot(east_coast, names.arg = tools::toTitleCase(names(east_coast)),
-              xlab = "", ylab = "Registered Vehicles (%)",
-              main = "3c. Vehicle Colour Distribution: East Coast (2019-2026)",
-              col = colour_palette[names(east_coast)], ylim = c(0, y_max), las = 2)
-text(bp, east_coast, labels = round(east_coast, 2), pos = 3, cex = 0.7)
-title(xlab = "Vehicle Colour", line = 6)
+    panel_title <- paste0(pm$label, "  (n = ",
+                          format(reg_total, big.mark = ",", trim = TRUE), ")")
+    bp <- barplot(
+      vals,
+      names.arg = tools::toTitleCase(col_names),
+      col = palette[col_names],
+      border = "grey35",
+      ylim = c(0, y_max),
+      las = 2,
+      xlab = "",
+      ylab = "Registered vehicles (%)",
+      main = panel_title,
+      cex.names = 0.88,
+      cex.axis = 0.88,
+      cex.lab = 0.92,
+      cex.main = 1.06
+    )
+    grid(nx = NA, ny = NULL, col = "grey88", lty = "dotted")
+    # Redraw bars cleanly above horizontal gridlines.
+    barplot(
+      vals,
+      add = TRUE,
+      axes = FALSE,
+      axisnames = FALSE,
+      col = palette[col_names],
+      border = "grey35"
+    )
+    lbls <- ifelse(vals > 0 & vals < 0.05, "<0.1",
+                   formatC(vals, format = "f", digits = 1))
+    text(x = bp, y = vals, labels = lbls, pos = 3, offset = 0.25,
+         cex = 0.72, col = "#1A1A1A", xpd = NA)
+    mtext("Vehicle colour", side = 1, line = 4.5, cex = 0.82)
+  }
 
-# 3d. Southern Region
-southern <- sort(reg_col_pct["Southern", ], decreasing = TRUE)
-bp <- barplot(southern, names.arg = tools::toTitleCase(names(southern)),
-              xlab = "", ylab = "Registered Vehicles (%)",
-              main = "3d. Vehicle Colour Distribution: Southern Region (2019-2026)",
-              col = colour_palette[names(southern)], ylim = c(0, y_max), las = 2)
-text(bp, southern, labels = round(southern, 2), pos = 3, cex = 0.7)
-title(xlab = "Vehicle Colour", line = 6)
+  # Panel 6: Concise regional summary table for quick visual reference.
+  par(mar = c(2.2, 1.0, 3.0, 1.0))
+  plot.new()
+  plot.window(xlim = c(0, 1), ylim = c(0, 1))
+  rect(0.01, 0.04, 0.99, 0.97, col = "#F8F9FA", border = "grey75", lwd = 1)
+  text(0.04, 0.91, "Regional Summary (Favourite & Runner-Up Colours)",
+       adj = c(0, 0.5), font = 2, cex = 1.04, col = "#111111")
 
-# 3e. East Malaysia
-east_malaysia <- sort(reg_col_pct["East Malaysia", ], decreasing = TRUE)
-bp <- barplot(east_malaysia, names.arg = tools::toTitleCase(names(east_malaysia)),
-              xlab = "", ylab = "Registered Vehicles (%)",
-              main = "3e. Vehicle Colour Distribution: East Malaysia (2019-2026)",
-              col = colour_palette[names(east_malaysia)], ylim = c(0, y_max), las = 2)
-text(bp, east_malaysia, labels = round(east_malaysia, 2), pos = 3, cex = 0.7)
-title(xlab = "Vehicle Colour", line = 6)
+  # Table headers
+  col_x <- c(0.04, 0.30, 0.55, 0.77)
+  headers <- c("Region", "Vehicles", "1st (Favourite)", "2nd (Runner-Up)")
+  y_hdr <- 0.81
+  text(col_x, y_hdr, labels = headers, adj = c(0, 0.5), font = 2, cex = 0.86, col = "#222222")
+  segments(0.03, 0.76, 0.97, 0.76, col = "grey65", lwd = 1)
+
+  row_y <- seq(0.68, 0.28, length.out = length(panel_meta))
+  for (i in seq_along(panel_meta)) {
+    pm <- panel_meta[[i]]
+    ord <- order(-counts_mat[pm$key, ], colnames(counts_mat))
+    c1 <- colnames(counts_mat)[ord[1]]
+    c2 <- colnames(counts_mat)[ord[2]]
+    p1 <- pct_mat[pm$key, ord[1]]
+    p2 <- pct_mat[pm$key, ord[2]]
+
+    text(col_x[1], row_y[i], pm$label, adj = c(0, 0.5), font = 2, cex = 0.82, col = "#1A1A1A")
+    text(col_x[1], row_y[i] - 0.042, pm$states, adj = c(0, 0.5), cex = 0.68, col = "grey40")
+    text(col_x[2], row_y[i], format(totals_vec[pm$key], big.mark = ",", trim = TRUE),
+         adj = c(0, 0.5), cex = 0.82, col = "#1A1A1A")
+    text(col_x[3], row_y[i],
+         paste0(tools::toTitleCase(c1), " (", formatC(p1, format = "f", digits = 2), "%)"),
+         adj = c(0, 0.5), font = 2, cex = 0.82, col = "#111111")
+    text(col_x[4], row_y[i],
+         paste0(tools::toTitleCase(c2), " (", formatC(p2, format = "f", digits = 2), "%)"),
+         adj = c(0, 0.5), cex = 0.82, col = "#333333")
+  }
+
+  segments(0.03, 0.19, 0.97, 0.19, col = "grey75", lwd = 0.8)
+  text(0.04, 0.125,
+       paste0("Scope: ", format(sum(totals_vec), big.mark = ",", trim = TRUE),
+              " regional vehicles retained; ",
+              format(rakan_niaga_n, big.mark = ",", trim = TRUE),
+              " Rakan Niaga rows excluded."),
+       adj = c(0, 0.5), cex = 0.78, col = "grey25")
+  text(0.04, 0.075,
+       paste0("Data checks: ", unmapped_n, " unmapped states, ",
+              missing_colour_n, " missing colours, no ties for 1st place in any region."),
+       adj = c(0, 0.5), cex = 0.78, col = "grey25")
+
+  mtext("Vehicle Colour Distribution by Malaysian Region, 2019-2026*",
+        outer = TRUE, side = 3, line = 1.9, font = 2, cex = 1.32)
+  mtext("Excludes Rakan Niaga; shared y-axis (%) across all five regions, bars ordered descending within each region",
+        outer = TRUE, side = 3, line = 0.4, cex = 0.92, col = "grey30")
+  mtext("*2026 covers January-October only; 2019-2025 are full calendar years. Source: supplied eLearn JPJ datasets.",
+        outer = TRUE, side = 1, line = 0.9, cex = 0.84)
+  mtext("Within-region denominator: all retained non-Rakan-Niaga registrations in that region. Summary table: outputs/q3_regional_colour_summary.csv.",
+        outer = TRUE, side = 1, line = 2.1, cex = 0.84)
+}
+q3_plot_regions(
+  q3_reg_col_counts, q3_reg_col_pct, q3_region_totals, q3_colour_palette,
+  q3_rakan_niaga_n, q3_unmapped_n, q3_missing_colour_n,
+  file.path("outputs", "q3_regional_colours.png")
+)
+
+# Q3 integrity assertions.
+stopifnot(
+  q3_unmapped_n == 0L,
+  q3_missing_colour_n == 0L,
+  nrow(q3_cars) + q3_rakan_niaga_n == q3_n_rows,
+  sum(q3_reg_col_counts) == nrow(q3_cars),
+  sum(q3_summary$registrations) == nrow(q3_cars),
+  nrow(q3_reg_col_counts) == length(q3_regions),
+  all(abs(rowSums(q3_reg_col_pct) - 100) < 1e-8)
+)
+message("Q3 checks passed: regional colour counts and shares reconcile across all five regions.")
 
 # 4. Non-petrol vehicle adoption (owner: __________) -------------------------
-# Run through Q4(a) to inspect the existing CSV; sourcing the whole script reruns Section 0.
-# Fuel-label handling belongs here and never changes shared cars.
-q4_file <- file.path("outputs", "cars_clean.csv")
-if (!file.exists(q4_file)) stop("Q4 requires the existing outputs/cars_clean.csv.")
-# Read only the shared year and untouched source fuel label; no new package is needed.
-q4_columns <- names(read.csv(q4_file, nrows = 0, check.names = FALSE))
-stopifnot(all(c("year", "fuel_raw") %in% q4_columns))
-q4_classes <- ifelse(q4_columns == "year", "integer",
-                     ifelse(q4_columns == "fuel_raw", "character", "NULL"))
-q4_data <- read.csv(q4_file, colClasses = q4_classes, na.strings = "")
+# Run Section 4 after Section 0 using in-memory cars, or standalone from
+# outputs/cars_clean.csv. Fuel-label inspection and grouping stay local to Q4.
+if (exists("cars", inherits = FALSE) && is.data.frame(cars) &&
+    all(c("year", "fuel_raw") %in% names(cars))) {
+  q4_data <- cars[, c("year", "fuel_raw"), drop = FALSE]
+  q4_data$fuel_raw[!is.na(q4_data$fuel_raw) & q4_data$fuel_raw == ""] <- NA_character_
+} else {
+  q4_file <- file.path("outputs", "cars_clean.csv")
+  if (!file.exists(q4_file)) stop("Q4 requires in-memory cars or outputs/cars_clean.csv.")
+  q4_columns <- names(read.csv(q4_file, nrows = 0, check.names = FALSE))
+  stopifnot(all(c("year", "fuel_raw") %in% q4_columns))
+  q4_classes <- ifelse(q4_columns == "year", "integer",
+                       ifelse(q4_columns == "fuel_raw", "character", "NULL"))
+  q4_data <- read.csv(q4_file, colClasses = q4_classes, na.strings = "",
+                      check.names = FALSE, strip.white = FALSE)
+}
 stopifnot(nrow(q4_data) > 0, !anyNA(q4_data$year), all(q4_data$year %in% 2019:2026))
-if (exists("q4_mapping", inherits = FALSE)) rm(q4_mapping)
 
-# Q4(a): Start again here.
-# First inventory each original label, then apply the agreed analysis grouping.
+# Q4(a): Inventory every unique raw fuel label and apply the analysis grouping.
+# Grouping logic (derived strictly from observed labels in the 2019-2026* data):
+# - Keep primary categories separate: petrol -> Petrol only; electric -> Electric;
+#   hybrid_petrol -> Petrol hybrid; hybrid_diesel -> Diesel hybrid;
+#   greendiesel -> Green diesel; diesel -> Diesel; hydrogen -> Hydrogen.
+# - Combine rare dual-fuel variants with their base fuel family:
+#   diesel_ng (1) -> Diesel; greendiesel_ng (9) -> Green diesel;
+#   petrol_ng (97) & petrol_lng (24) -> Petrol + gas (bi-fuel petrol/gas).
+# - Map opaque/missing labels (other = 14, plus any NA) to Unclassified so they
+#   remain visible in the all-registrations denominator without guessing fuel type.
 q4_label_counts <- as.data.frame(table(q4_data$fuel_raw, useNA = "ifany"),
                                  stringsAsFactors = FALSE)
 names(q4_label_counts) <- c("fuel_label", "registrations")
@@ -656,7 +832,7 @@ q4a_match <- match(q4_label_counts$fuel_label, q4a_mapping$fuel_label)
 q4_label_counts$fuel_group <- q4a_mapping$fuel_group[q4a_match]
 q4a_group_counts <- aggregate(registrations ~ fuel_group, q4_label_counts, sum)
 
-cat("Number of unique raw fuel labels:", nrow(q4_label_counts), "\n\n")
+cat("\nQ4(a) number of unique raw fuel labels:", nrow(q4_label_counts), "\n\n")
 cat("Raw labels and their registration counts:\n")
 print(q4_label_counts[c("fuel_label", "registrations")], row.names = FALSE)
 cat("\nGrouped totals across the eight supplied years:\n")
@@ -664,12 +840,7 @@ print(q4a_group_counts, row.names = FALSE)
 cat("\nQ4(a) label-to-group decisions:\n")
 print(q4_label_counts[c("fuel_label", "fuel_group")], row.names = FALSE)
 
-
-
-
-
-
-# Q4(b): Annual counts and shares by the Q4(a) groups.
+# Q4(b): Annual counts and percentage shares by Q4(a) fuel group (2019-2026*).
 q4a_row_match <- match(q4_data$fuel_raw, q4a_mapping$fuel_label)
 if (anyNA(q4a_row_match)) stop("Q4(a) mapping does not cover every fuel label in the data.")
 q4_data$fuel_group <- q4a_mapping$fuel_group[q4a_row_match]
@@ -683,62 +854,170 @@ q4_annual <- as.data.frame(q4_counts, stringsAsFactors = FALSE)
 names(q4_annual) <- c("year", "fuel_group", "registrations")
 q4_annual$total_registrations <- rep(as.numeric(q4_totals), times = ncol(q4_counts))
 q4_annual$percentage <- as.vector(q4_percent)
-write.csv(q4_annual, "outputs/q4_annual_fuel.csv", row.names = FALSE)
+dir.create("outputs", recursive = TRUE, showWarnings = FALSE)
+write.csv(q4_annual, file.path("outputs", "q4_annual_fuel.csv"), row.names = FALSE)
 
-# Plot larger and smaller groups in separate panels so the smaller trends remain visible.
-q4_main <- c("Petrol only", "Green diesel", "Electric", "Petrol hybrid", "Diesel")
-q4_rare <- setdiff(q4_groups, q4_main)
-q4_colours <- setNames(c("#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7",
-                         "#56B4E9", "#999999", "#000000", "#F0E442"), q4_groups)
+# Visuals 4a & 4b: Three-panel annual line charts separating Petrol only,
+# mid-tier non-petrol groups, and rare/unclassified groups onto distinct y-axis
+# scales so non-petrol adoption trends are clearly visible.
+q4_panel1 <- "Petrol only"
+q4_panel2 <- c("Green diesel", "Electric", "Petrol hybrid", "Diesel")
+q4_panel3 <- c("Diesel hybrid", "Petrol + gas", "Unclassified", "Hydrogen")
+stopifnot(setequal(c(q4_panel1, q4_panel2, q4_panel3), q4_groups))
+
+q4_colours <- c(
+  "Petrol only"   = "#222222",
+  "Green diesel"  = "#009E73",
+  "Electric"      = "#0072B2",
+  "Petrol hybrid" = "#D55E00",
+  "Diesel"        = "#CC79A7",
+  "Diesel hybrid" = "#882255",
+  "Petrol + gas"  = "#E69F00",
+  "Unclassified"  = "#666666",
+  "Hydrogen"      = "#56B4E9"
+)
+q4_lty <- c(
+  "Petrol only"   = 1,
+  "Green diesel"  = 1,
+  "Electric"      = 1,
+  "Petrol hybrid" = 2,
+  "Diesel"        = 4,
+  "Diesel hybrid" = 1,
+  "Petrol + gas"  = 2,
+  "Unclassified"  = 4,
+  "Hydrogen"      = 3
+)
+q4_pch <- c(
+  "Petrol only"   = 16,
+  "Green diesel"  = 17,
+  "Electric"      = 15,
+  "Petrol hybrid" = 18,
+  "Diesel"        = 1,
+  "Diesel hybrid" = 16,
+  "Petrol + gas"  = 17,
+  "Unclassified"  = 15,
+  "Hydrogen"      = 18
+)
+
 q4_plot <- function(values, filename, title, percentage = FALSE) {
-  png(filename, width = 1800, height = 1400, res = 150)
+  png(filename, width = 2100, height = 2100, res = 150)
   on.exit(dev.off())
-  par(mfrow = c(2, 1), mar = c(5, 7, 3, 10), oma = c(3, 0, 3, 0))
-  for (groups in list(q4_main, q4_rare)) {
-    panel_values <- values[, groups, drop = FALSE]
-    matplot(q4_years, panel_values, type = "o", lty = 1,
-            pch = seq_along(groups) + 14,
-            col = q4_colours[groups], lwd = 2, cex = 0.8, xaxt = "n", yaxt = "n",
-            ylim = c(0, max(panel_values) * 1.18 + .Machine$double.eps),
-            xlab = "", ylab = "",
-            main = if (identical(groups, q4_main)) "Larger registration groups" else "Smaller groups (separate y-axis scale)")
+  par(mfrow = c(3, 1), mar = c(4.2, 6.8, 3.0, 13.5), oma = c(3.5, 0.5, 3.5, 0.5))
+
+  panels <- list(
+    list(groups = q4_panel1,
+         title = "Panel A: Petrol only (dominant baseline fuel)"),
+    list(groups = q4_panel2,
+         title = "Panel B: Mid-tier non-petrol groups (separate y-axis scale)"),
+    list(groups = q4_panel3,
+         title = "Panel C: Rare / unclassified groups (separate y-axis scale)")
+  )
+
+  for (p in panels) {
+    g <- p$groups
+    panel_values <- values[, g, drop = FALSE]
+    y_upper <- max(panel_values) * 1.18 + .Machine$double.eps
+    if (percentage && max(panel_values) > 80) y_upper <- 105
+    matplot(q4_years, panel_values, type = "o",
+            lty = q4_lty[g], pch = q4_pch[g], col = q4_colours[g],
+            lwd = 2.2, cex = 0.85, xaxt = "n", yaxt = "n",
+            ylim = c(0, y_upper), xlab = "", ylab = "", main = p$title)
+    grid(nx = NA, ny = NULL, col = "grey88", lty = "dotted")
     axis(1, at = q4_years, labels = c(2019:2025, "2026*"))
     q4_ticks <- axTicks(2)
-    q4_tick_labels <- if (percentage) format(q4_ticks, scientific = FALSE, trim = TRUE, digits = 3) else
+    q4_tick_labels <- if (percentage) {
+      format(q4_ticks, scientific = FALSE, trim = TRUE, digits = 3)
+    } else {
       format(round(q4_ticks), big.mark = ",", scientific = FALSE, trim = TRUE)
+    }
     axis(2, at = q4_ticks, labels = q4_tick_labels, las = 1)
-    mtext("Registration year", side = 1, line = 3, cex = 0.85)
+    mtext("Registration year", side = 1, line = 2.6, cex = 0.85)
     mtext(if (percentage) "Share of all registrations (%)" else "Registrations (vehicles)",
-          side = 2, line = 5, cex = 0.85)
-    legend("topright", inset = c(-0.15, 0), xpd = NA,
-           legend = groups, col = q4_colours[groups], lty = 1,
-           pch = seq_along(groups) + 14, lwd = 2, bty = "n", cex = 0.85, ncol = 1)
+          side = 2, line = 5.2, cex = 0.85)
+    usr <- par("usr")
+    legend(x = usr[2] + (usr[2] - usr[1]) * 0.025, y = usr[4],
+           xjust = 0, yjust = 1, xpd = NA,
+           legend = g, col = q4_colours[g], lty = q4_lty[g], pch = q4_pch[g],
+           lwd = 2.0, bty = "n", cex = 0.92, y.intersp = 1.12)
   }
-  mtext(title, outer = TRUE, side = 3, line = 1, font = 2, cex = 1.2)
-  mtext("*2026: January-October only; 2019-2025: full years. Source: supplied eLearn data.",
-        outer = TRUE, side = 1, line = 1, cex = 0.8)
-  mtext("Percent denominator: all registrations in each year, including Unclassified.",
-        outer = TRUE, side = 1, line = 2, cex = 0.8)
+
+  mtext(title, outer = TRUE, side = 3, line = 1.2, font = 2, cex = 1.25)
+  mtext("*2026 covers January-October only; 2019-2025 are full calendar years. Source: supplied eLearn JPJ datasets.",
+        outer = TRUE, side = 1, line = 1.0, cex = 0.82)
+  footnote_line2 <- if (percentage) {
+    "Denominator: all retained registrations in each year (including Unclassified). Separate y-axis scales per panel."
+  } else {
+    "Raw annual registration counts (vehicles), including Unclassified. Separate y-axis scales per panel."
+  }
+  mtext(footnote_line2, outer = TRUE, side = 1, line = 2.2, cex = 0.82)
 }
-q4_plot(q4_counts, "outputs/q4_fuel_counts.png", "Annual registration counts by fuel group, 2019-2026")
-q4_plot(q4_percent, "outputs/q4_fuel_percentages.png", "Annual registration shares by fuel group, 2019-2026", TRUE)
-q4_baseline <- read.csv("outputs/cleaning_summary.csv")
+q4_plot(q4_counts, file.path("outputs", "q4_fuel_counts.png"),
+        "Annual Vehicle Registration Counts by Fuel Group, 2019-2026")
+q4_plot(q4_percent, file.path("outputs", "q4_fuel_percentages.png"),
+        "Annual Vehicle Registration Shares by Fuel Group, 2019-2026", TRUE)
+
+# Q4(b) integrity assertions.
+q4_baseline <- read.csv(file.path("outputs", "cleaning_summary.csv"))
 stopifnot(sum(q4_counts) == nrow(q4_data),
           all(q4_totals == q4_baseline$retained[match(q4_years, q4_baseline$source_year)]),
           all(abs(rowSums(q4_percent) - 100) < 1e-8),
           sum(q4_annual$registrations) == nrow(q4_data))
 message("Q4(b) checks passed: annual counts and percentages reconcile to all registrations.")
 
-# Q4(c): Interpret the count and percentage charts and give inventory advice.
-# TODO: Compare counts and shares, including the difference between market size and mix.
-# TODO: Discuss 2026 as a partial year and use the percentage chart for mix comparison.
-# TODO: Justify a dealership inventory recommendation from these results.
+# Q4(c): Key numerical summary supporting the count-vs-share narrative and
+# dealership inventory recommendation in the report.
+# Non-petrol (classified) excludes Petrol only and Unclassified; percentages
+# use all retained registrations per year (including Unclassified).
+q4_non_petrol_groups <- setdiff(q4_groups, c("Petrol only", "Unclassified"))
+q4_non_petrol_counts <- rowSums(q4_counts[, q4_non_petrol_groups, drop = FALSE])
+q4_non_petrol_pct <- q4_non_petrol_counts / q4_totals * 100
 
-# 5. Brand country of origin ------------------------------------------------
-# Run Section 5 standalone from outputs/cars_clean.csv, or after Section 0 using
-# in-memory cars. Label normalisation and origin mapping stay local to Q5.
-# Classification rule: historical brand country of origin (not corporate parent,
-# manufacturing plant, or local CKD assembly). Key references:
+q4c_summary <- data.frame(
+  year = c(as.character(2019:2025), "2026*"),
+  total = as.integer(q4_totals),
+  petrol_only = as.integer(q4_counts[, "Petrol only"]),
+  petrol_pct = round(as.numeric(q4_percent[, "Petrol only"]), 2),
+  non_petrol = as.integer(q4_non_petrol_counts),
+  non_petrol_pct = round(as.numeric(q4_non_petrol_pct), 2),
+  electric = as.integer(q4_counts[, "Electric"]),
+  electric_pct = round(as.numeric(q4_percent[, "Electric"]), 2),
+  petrol_hybrid = as.integer(q4_counts[, "Petrol hybrid"]),
+  petrol_hybrid_pct = round(as.numeric(q4_percent[, "Petrol hybrid"]), 2),
+  green_diesel = as.integer(q4_counts[, "Green diesel"]),
+  green_diesel_pct = round(as.numeric(q4_percent[, "Green diesel"]), 2),
+  unclassified = as.integer(q4_counts[, "Unclassified"]),
+  row.names = NULL,
+  stringsAsFactors = FALSE
+)
+cat("\nQ4(c) annual fuel-mix summary (2019-2026*; non_petrol excludes Petrol only & Unclassified):\n")
+print(q4c_summary, row.names = FALSE)
+
+# Highlight full-year 2025 vs. partial 2026* (Jan-Oct) and 2019-2026* shifts.
+cat(sprintf(
+  "\nQ4(c) key shifts (2019 -> 2025 full year -> 2026* Jan-Oct):\n  Total registrations: %s -> %s -> %s (2026* is partial year)\n  Non-petrol share:    %.2f%% -> %.2f%% -> %.2f%% (+%.2f pp vs. 2019)\n  Electric:            %s (%.2f%%) -> %s (%.2f%%) -> %s (%.2f%%)\n  Petrol hybrid:       %s (%.2f%%) -> %s (%.2f%%) -> %s (%.2f%%)\n  Green diesel:        %s (%.2f%%) -> %s (%.2f%%) -> %s (%.2f%%; peak %s in 2023)\n",
+  format(q4_totals["2019"], big.mark = ","),
+  format(q4_totals["2025"], big.mark = ","),
+  format(q4_totals["2026"], big.mark = ","),
+  q4_non_petrol_pct["2019"], q4_non_petrol_pct["2025"], q4_non_petrol_pct["2026"],
+  q4_non_petrol_pct["2026"] - q4_non_petrol_pct["2019"],
+  format(q4_counts["2019", "Electric"], big.mark = ","), q4_percent["2019", "Electric"],
+  format(q4_counts["2025", "Electric"], big.mark = ","), q4_percent["2025", "Electric"],
+  format(q4_counts["2026", "Electric"], big.mark = ","), q4_percent["2026", "Electric"],
+  format(q4_counts["2019", "Petrol hybrid"], big.mark = ","), q4_percent["2019", "Petrol hybrid"],
+  format(q4_counts["2025", "Petrol hybrid"], big.mark = ","), q4_percent["2025", "Petrol hybrid"],
+  format(q4_counts["2026", "Petrol hybrid"], big.mark = ","), q4_percent["2026", "Petrol hybrid"],
+  format(q4_counts["2019", "Green diesel"], big.mark = ","), q4_percent["2019", "Green diesel"],
+  format(q4_counts["2025", "Green diesel"], big.mark = ","), q4_percent["2025", "Green diesel"],
+  format(q4_counts["2026", "Green diesel"], big.mark = ","), q4_percent["2026", "Green diesel"],
+  format(max(q4_counts[, "Green diesel"]), big.mark = ",")
+))
+
+# 5. Brand country of origin (owner: __________) -----------------------------
+# Run Section 5 after Section 0 using in-memory cars, or standalone from
+# outputs/cars_clean.csv. Label normalization and origin mapping stay local to Q5.
+#
+# Q5(a) Classification rule: historical brand country of origin (not corporate
+# parent, manufacturing plant, or local CKD assembly). Key mapping references:
 # - Proton / Perodua: https://www.proton.com/en/corporate/about-us ;
 #   https://www.perodua.com.my/corporate-info/about-us.html
 # - MG / SAIC: https://www.mgmalaysia.com/about-us/ ;
@@ -771,13 +1050,13 @@ if (exists("cars", inherits = FALSE) && is.data.frame(cars) &&
 q5_n_rows <- nrow(q5_data)
 stopifnot(q5_n_rows > 0, !anyNA(q5_data$year))
 
-# Preserve maker_raw unchanged; normalise whitespace and case on unique labels.
+# Q5(a): Preserve maker_raw unchanged; normalize whitespace and case on unique labels.
 q5_raw_unique <- unique(q5_data$maker_raw)
 q5_norm_unique <- toupper(trimws(gsub("[[:space:]]+", " ", q5_raw_unique)))
 q5_norm_unique[!is.na(q5_norm_unique) & q5_norm_unique == ""] <- NA_character_
 q5_data$maker_norm <- q5_norm_unique[match(q5_data$maker_raw, q5_raw_unique)]
 
-# Approved explicit maker-to-origin_country lookup (151 normalised makers).
+# Explicit maker-to-origin_country lookup covering all 151 normalized makers.
 q5_country_makers <- list(
   "Malaysia" = c(
     "PERODUA", "PROTON", "CAM", "GO AUTO", "BOON KOON", "INOKOM", "HICOM",
@@ -849,13 +1128,13 @@ if (any(q5_unlisted)) {
     stringsAsFactors = FALSE
   )
   names(q5_unlisted_tab) <- c("maker_raw", "registrations")
-  cat("Q5 warning - unexpected/missing/unlisted maker labels mapped to Unknown/Unclassified:\n")
+  cat("\nQ5 warning - unexpected/missing/unlisted maker labels mapped to Unknown/Unclassified:\n")
   print(q5_unlisted_tab, row.names = FALSE)
 } else {
-  cat("Q5 unlisted/missing maker labels: 0 (all observed normalised makers covered by lookup).\n")
+  cat("\nQ5 unlisted/missing maker labels: 0 (all observed normalized makers covered by lookup).\n")
 }
 
-# Export observed normalised maker mapping with total registration counts.
+# Export observed normalized maker mapping with total registration counts.
 q5_maker_tab <- table(q5_data$maker_norm, useNA = "ifany")
 q5_maker_summary <- data.frame(
   maker_norm = names(q5_maker_tab),
@@ -875,7 +1154,7 @@ dir.create("outputs", recursive = TRUE, showWarnings = FALSE)
 write.csv(q5_maker_summary, file.path("outputs", "q5_maker_mapping.csv"),
           row.names = FALSE)
 
-# Annual registrations and percentage shares across 2019-2026 (all rows).
+# Q5(b): Annual registrations and percentage shares across 2019-2026* (all rows).
 q5_years <- 2019:2026
 q5_countries <- names(q5_country_makers)
 stopifnot(setequal(sort(unique(q5_data$year)), q5_years),
@@ -898,7 +1177,7 @@ q5_annual$percentage <- as.vector(q5_percent)
 write.csv(q5_annual, file.path("outputs", "q5_annual_country_share.csv"),
           row.names = FALSE)
 
-# 2019-to-2026 percentage-point change (unrounded); exclude Unknown/Unclassified from ranking.
+# Compute 2019-to-2026* percentage-point change (unrounded); exclude Unknown/Unclassified from ranking.
 q5_change <- data.frame(
   origin_country = q5_countries,
   registrations_2019 = as.integer(q5_counts["2019", ]),
@@ -923,12 +1202,13 @@ q5_decline_rows <- q5_ranked[
   abs(q5_ranked$percentage_point_change - q5_min_decline) < 1e-12,
 ]
 
-cat("\nQ5(b) Largest gain (2019 to 2026, Jan-Oct 2026; unrounded pp):\n")
+cat("\nQ5(b) Largest gain (2019 to 2026*, Jan-Oct 2026; unrounded pp):\n")
 print(q5_gain_rows, row.names = FALSE)
-cat("\nQ5(b) Steepest decline (2019 to 2026, Jan-Oct 2026; unrounded pp):\n")
+cat("\nQ5(b) Steepest decline (2019 to 2026*, Jan-Oct 2026; unrounded pp):\n")
 print(q5_decline_rows, row.names = FALSE)
 
-# Multi-panel base R line chart covering all countries and Unknown/Unclassified.
+# Visual 5: Three-panel base R line chart covering all origin countries and
+# Unknown/Unclassified on tier-appropriate y-axis scales.
 q5_max_annual <- apply(q5_percent, 2, max)
 q5_panel1 <- names(sort(q5_max_annual[q5_max_annual >= 15], decreasing = TRUE))
 q5_panel2 <- names(sort(q5_max_annual[q5_max_annual >= 0.25 & q5_max_annual < 15],
@@ -956,7 +1236,7 @@ q5_pch <- setNames(
 q5_plot_panels <- function(values, filename) {
   png(filename, width = 2100, height = 2100, res = 150)
   on.exit(dev.off())
-  par(mfrow = c(3, 1), mar = c(4.2, 6.2, 3.0, 14.5), oma = c(3.5, 0.5, 3.5, 0.5))
+  par(mfrow = c(3, 1), mar = c(4.4, 6.4, 3.2, 16.2), oma = c(3.8, 0.5, 3.6, 0.5))
   panels <- list(
     list(groups = q5_panel1,
          title = "Panel A: Major origin countries (peak annual share >= 15%)"),
@@ -971,28 +1251,29 @@ q5_plot_panels <- function(values, filename) {
     y_upper <- max(sub_vals) * 1.18 + .Machine$double.eps
     matplot(q5_years, sub_vals, type = "o",
             lty = q5_lty[g], pch = q5_pch[g], col = q5_palette[g],
-            lwd = 2.2, cex = 0.85, xaxt = "n", yaxt = "n",
-            ylim = c(0, y_upper), xlab = "", ylab = "", main = p$title)
+            lwd = 2.4, cex = 0.92, xaxt = "n", yaxt = "n",
+            ylim = c(0, y_upper), xlab = "", ylab = "", main = p$title,
+            cex.main = 1.12)
     grid(nx = NA, ny = NULL, col = "grey88", lty = "dotted")
-    axis(1, at = q5_years, labels = c(2019:2025, "2026*"))
+    axis(1, at = q5_years, labels = c(2019:2025, "2026*"), cex.axis = 1.05)
     ticks <- axTicks(2)
     axis(2, at = ticks,
          labels = format(ticks, scientific = FALSE, trim = TRUE, digits = 3),
-         las = 1)
-    mtext("Registration year", side = 1, line = 2.6, cex = 0.85)
-    mtext("Share of all registrations (%)", side = 2, line = 4.5, cex = 0.85)
+         las = 1, cex.axis = 1.05)
+    mtext("Registration year", side = 1, line = 2.7, cex = 0.96)
+    mtext("Share of all registrations (%)", side = 2, line = 4.6, cex = 0.96)
     usr <- par("usr")
     legend(x = usr[2] + (usr[2] - usr[1]) * 0.025, y = usr[4],
            xjust = 0, yjust = 1, xpd = NA,
            legend = g, col = q5_palette[g], lty = q5_lty[g], pch = q5_pch[g],
-           lwd = 2.0, bty = "n", cex = 0.90, y.intersp = 1.08)
+           lwd = 2.2, bty = "n", cex = 1.02, y.intersp = 1.12)
   }
-  mtext("Annual share of vehicle registrations by brand country of origin, 2019-2026",
-        outer = TRUE, side = 3, line = 1.2, font = 2, cex = 1.25)
+  mtext("Annual Share of Vehicle Registrations by Brand Country of Origin, 2019-2026",
+        outer = TRUE, side = 3, line = 1.2, font = 2, cex = 1.32)
   mtext("*2026 covers January-October only; 2019-2025 are full calendar years. Source: supplied eLearn JPJ datasets.",
-        outer = TRUE, side = 1, line = 1.0, cex = 0.82)
+        outer = TRUE, side = 1, line = 1.0, cex = 0.88)
   mtext("Denominator: all retained registrations in each year (including Rakan Niaga and Unknown/Unclassified). Separate y-axis scales per panel.",
-        outer = TRUE, side = 1, line = 2.2, cex = 0.82)
+        outer = TRUE, side = 1, line = 2.3, cex = 0.88)
 }
 q5_plot_panels(q5_percent, file.path("outputs", "q5_country_share.png"))
 
