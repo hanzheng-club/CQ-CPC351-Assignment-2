@@ -244,7 +244,7 @@ q1_plot_heatmap <- function(counts_mat, totals_vec, filename) {
 
   total_str <- format(sum(counts_mat), big.mark = ",", trim = TRUE)
   mtext(paste0("*2026 covers January-October only; 2019-2025 are full calendar years. ",
-               "Source: supplied eLearn JPJ datasets (n = ", total_str, ")."),
+               "Source: JPJ via data.gov.my (eLearn@USM snapshot; n = ", total_str, ")."),
         outer = TRUE, side = 1, line = 0.7, cex = 0.78)
 }
 q1_plot_heatmap(q1_counts, q1_office_totals,
@@ -301,7 +301,7 @@ q1_plot_trends <- function(counts_mat, years_vec, filename) {
 
   mtext("Annual Vehicle Registration Trends by JPJ Channel and Leading State Offices, 2019-2026",
         outer = TRUE, side = 3, line = 1.0, font = 2, cex = 1.08)
-  mtext("*2026 covers January-October only; 2019-2025 are full calendar years. Source: supplied eLearn JPJ datasets.",
+  mtext("*2026 covers January-October only; 2019-2025 are full calendar years. Source: JPJ via data.gov.my (eLearn@USM snapshot).",
         outer = TRUE, side = 1, line = 0.8, cex = 0.78)
   mtext("Separate y-axis scales per panel. Remaining 10 state offices (including Labuan & Putrajaya = 0 in 2025-2026*) are shown in Visual 1a.",
         outer = TRUE, side = 1, line = 1.9, cex = 0.78)
@@ -472,7 +472,7 @@ q2_plot_top5 <- function(top5_df, years_vec, missing_count, filename) {
   mtext(paste0("Scope: Pulau Pinang state JPJ office only (Rakan Niaga excluded). Missing makers: ",
                missing_count, "; ties at 5th place: ",
                if (any(top5_df$tie_at_fifth)) "Yes" else "None",
-               ". Source: supplied eLearn JPJ datasets (2019-2021 full years)."),
+               ". Source: JPJ via data.gov.my (eLearn@USM snapshot; 2019-2021 full years)."),
         outer = TRUE, side = 1, line = 0.6, cex = 0.78, col = "grey25")
 }
 q2_plot_top5(q2_top5, q2_years, q2_missing_makers,
@@ -753,9 +753,9 @@ q3_plot_regions <- function(counts_mat, pct_mat, totals_vec, palette,
         outer = TRUE, side = 3, line = 1.9, font = 2, cex = 1.32)
   mtext("Excludes Rakan Niaga; shared y-axis (%) across all five regions, bars ordered descending within each region",
         outer = TRUE, side = 3, line = 0.4, cex = 0.92, col = "grey30")
-  mtext("*2026 covers January-October only; 2019-2025 are full calendar years. Source: supplied eLearn JPJ datasets.",
+  mtext("*2026 covers January-October only; 2019-2025 are full calendar years. Source: JPJ via data.gov.my (eLearn@USM snapshot).",
         outer = TRUE, side = 1, line = 0.9, cex = 0.84)
-  mtext("Within-region denominator: all retained non-Rakan-Niaga registrations in that region. Summary table: outputs/q3_regional_colour_summary.csv.",
+  mtext("Within-region denominator: all retained non-Rakan-Niaga registrations in that region.",
         outer = TRUE, side = 1, line = 2.1, cex = 0.84)
 }
 q3_plot_regions(
@@ -942,7 +942,7 @@ q4_plot <- function(values, filename, title, percentage = FALSE) {
   }
 
   mtext(title, outer = TRUE, side = 3, line = 1.2, font = 2, cex = 1.25)
-  mtext("*2026 covers January-October only; 2019-2025 are full calendar years. Source: supplied eLearn JPJ datasets.",
+  mtext("*2026 covers January-October only; 2019-2025 are full calendar years. Source: JPJ via data.gov.my (eLearn@USM snapshot).",
         outer = TRUE, side = 1, line = 1.0, cex = 0.82)
   footnote_line2 <- if (percentage) {
     "Denominator: all retained registrations in each year (including Unclassified). Separate y-axis scales per panel."
@@ -1270,7 +1270,7 @@ q5_plot_panels <- function(values, filename) {
   }
   mtext("Annual Share of Vehicle Registrations by Brand Country of Origin, 2019-2026",
         outer = TRUE, side = 3, line = 1.2, font = 2, cex = 1.32)
-  mtext("*2026 covers January-October only; 2019-2025 are full calendar years. Source: supplied eLearn JPJ datasets.",
+  mtext("*2026 covers January-October only; 2019-2025 are full calendar years. Source: JPJ via data.gov.my (eLearn@USM snapshot).",
         outer = TRUE, side = 1, line = 1.0, cex = 0.88)
   mtext("Denominator: all retained registrations in each year (including Rakan Niaga and Unknown/Unclassified). Separate y-axis scales per panel.",
         outer = TRUE, side = 1, line = 2.3, cex = 0.88)
