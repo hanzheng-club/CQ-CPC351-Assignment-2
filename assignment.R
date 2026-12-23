@@ -303,7 +303,7 @@ q1_plot_trends <- function(counts_mat, years_vec, filename) {
         outer = TRUE, side = 3, line = 1.0, font = 2, cex = 1.08)
   mtext("*2026 covers January-October only; 2019-2025 are full calendar years. Source: JPJ via data.gov.my (eLearn@USM snapshot).",
         outer = TRUE, side = 1, line = 0.8, cex = 0.78)
-  mtext("Separate y-axis scales per panel. Remaining 10 state offices (including Labuan & Putrajaya = 0 in 2025-2026*) are shown in Visual 1a.",
+  mtext("Separate y-axis scales per panel. Remaining 10 state offices (including Labuan & Putrajaya = 0 in 2025-2026*) are shown in Figure 1.1.",
         outer = TRUE, side = 1, line = 1.9, cex = 0.78)
 }
 q1_plot_trends(q1_counts, q1_years,
@@ -397,6 +397,22 @@ write.csv(q2_top5, file.path("outputs", "q2_pulau_pinang_top5_brands.csv"), row.
 cat("\nQ2 Top 5 registered vehicle brands in Pulau Pinang (2019-2021):\n")
 print(q2_top5, row.names = FALSE)
 cat("Ties at 5th place:", any(q2_top5$tie_at_fifth), "\n")
+
+# Rakan Niaga channel share by brand (nationwide, 2019-2021). This supports the
+# report's explanation of why high-volume brands can rank low at a state office.
+q2_national <- q2_data[q2_data$year %in% q2_years, , drop = FALSE]
+q2_nat_maker <- toupper(trimws(gsub("[[:space:]]+", " ", q2_national$maker_raw)))
+q2_nat_state <- tolower(trimws(gsub("[[:space:]]+", " ", q2_national$state_raw)))
+q2_channel <- do.call(rbind, lapply(unique(q2_top5$maker), function(brand) {
+  is_brand <- !is.na(q2_nat_maker) & q2_nat_maker == brand
+  via_rn <- sum(is_brand & !is.na(q2_nat_state) & q2_nat_state == "rakan niaga")
+  data.frame(maker = brand, national_registrations = sum(is_brand),
+             via_rakan_niaga = via_rn,
+             rakan_niaga_pct = round(via_rn / sum(is_brand) * 100, 1),
+             stringsAsFactors = FALSE)
+}))
+cat("\nQ2 share of each leading brand registered through Rakan Niaga (nationwide, 2019-2021):\n")
+print(q2_channel, row.names = FALSE)
 
 # Visual 2: Three-panel horizontal bar chart comparing each year's top 5 brands
 # on a shared x-axis scale with consistent brand colours and a dedicated legend row.
@@ -1027,7 +1043,8 @@ cat(sprintf(
 # - Mini / Rolls-Royce / Lotus / JLR: https://www.bmwgroup.com/en/company/history.html ;
 #   https://www.lotuscars.com/ ; https://www.jlr.com/company/our-heritage
 # - Smart: https://uk.smart.com/en/about-us/
-# - Bison: https://www.dsf.my/2013/07/bison-savanna-pickup-in-malaysia-from-rm79888-00-for-the-4x4-model/ ;
+# - Bison (exception: mapped by its Chinese manufacturer, not its Malaysian
+#   distribution name): https://www.dsf.my/2013/07/bison-savanna-pickup-in-malaysia-from-rm79888-00-for-the-4x4-model/ ;
 #   https://www.angkatanmotor.com.my/index.php/about
 # - CAM: https://www.cammalaysia.com.my/
 # - SAIC Maxus / Denza / Borgward / LEVC / Bufori / TD2000:
@@ -1055,6 +1072,8 @@ q5_raw_unique <- unique(q5_data$maker_raw)
 q5_norm_unique <- toupper(trimws(gsub("[[:space:]]+", " ", q5_raw_unique)))
 q5_norm_unique[!is.na(q5_norm_unique) & q5_norm_unique == ""] <- NA_character_
 q5_data$maker_norm <- q5_norm_unique[match(q5_data$maker_raw, q5_raw_unique)]
+cat("\nQ5 distinct maker labels: ", length(q5_raw_unique), " raw -> ",
+    length(unique(q5_norm_unique)), " after normalisation\n", sep = "")
 
 # Explicit maker-to-origin_country lookup covering all 151 normalized makers.
 q5_country_makers <- list(
@@ -1206,6 +1225,28 @@ cat("\nQ5(b) Largest gain (2019 to 2026*, Jan-Oct 2026; unrounded pp):\n")
 print(q5_gain_rows, row.names = FALSE)
 cat("\nQ5(b) Steepest decline (2019 to 2026*, Jan-Oct 2026; unrounded pp):\n")
 print(q5_decline_rows, row.names = FALSE)
+
+# Brand-level shares behind the country shifts (percentage of all registrations).
+q5_brand_counts <- table(factor(q5_data$year, levels = q5_years), q5_data$maker_norm)
+q5_brand_pct <- sweep(q5_brand_counts, 1, q5_totals, "/") * 100
+q5_key_brands <- c("PERODUA", "PROTON", "TOYOTA", "HONDA", "CHERY", "JETOUR", "BYD")
+q5_drivers <- data.frame(
+  maker = q5_key_brands,
+  share_2019 = round(as.numeric(q5_brand_pct["2019", q5_key_brands]), 2),
+  share_2026 = round(as.numeric(q5_brand_pct["2026", q5_key_brands]), 2),
+  change_pp = round(as.numeric(q5_brand_pct["2026", q5_key_brands] -
+                                 q5_brand_pct["2019", q5_key_brands]), 2),
+  stringsAsFactors = FALSE
+)
+cat("\nQ5(b) brand-level shares behind the country shifts (%, 2019 vs. 2026*):\n")
+print(q5_drivers, row.names = FALSE)
+
+# Sensitivity check: would the largest gain differ if the Chinese-owned MG and
+# Volvo were counted under China instead of their historical brand origin?
+q5_alt_china <- q5_percent[, "China"] + rowSums(q5_brand_pct[, c("MG", "VOLVO")])
+cat(sprintf("\nQ5(b) China gain if MG and Volvo were counted as Chinese: %.2f%% -> %.2f%% (%+.2f pp)\n",
+            q5_alt_china["2019"], q5_alt_china["2026"],
+            q5_alt_china["2026"] - q5_alt_china["2019"]))
 
 # Visual 5: Three-panel base R line chart covering all origin countries and
 # Unknown/Unclassified on tier-appropriate y-axis scales.
