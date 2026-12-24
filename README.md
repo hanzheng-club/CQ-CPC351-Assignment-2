@@ -18,7 +18,7 @@ The preparation script has been run successfully on all eight supplied files: 5,
 
 ## Group implementation sections
 
-`assignment.R` contains numbered sections 1–5 matching the current assignment. Add your name to the owner field and implement your section below its TODOs. All sections use the same prepared `cars` dataset. Avoid changing the shared data in place when applying question-specific filters.
+`assignment.R` contains numbered sections 1–5 matching the current assignment. All sections use the same prepared `cars` dataset. Avoid changing the shared data in place when applying question-specific filters.
 
 Q1 includes Rakan Niaga; Q2 filters Pulau Pinang and 2019–2021; Q3 excludes Rakan Niaga and uses the specified regions. Q4 owns justified fuel grouping and both count/share charts. Q5 owns the maker-country mapping and annual share changes. Keep 2026 labelled as January–October throughout.
 

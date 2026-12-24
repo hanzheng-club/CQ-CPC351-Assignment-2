@@ -88,7 +88,7 @@ write.csv(cars, file.path(output_dir, "cars_clean.csv"), row.names = FALSE, na =
 print(cleaning_summary)
 message("Preparation finished. Review outputs before interpreting results. 2026 is January–October only.")
 
-# 1. Registrations by state JPJ office (owner: __________) -------------------
+# 1. Registrations by state JPJ office ---------------------------------------
 # Run Section 1 after Section 0 using in-memory cars, or standalone from
 # outputs/cars_clean.csv. All state-label normalisation stays local to Q1.
 if (exists("cars", inherits = FALSE) && is.data.frame(cars) &&
@@ -175,9 +175,11 @@ print(q1_wide, row.names = FALSE)
 # Log10 colour shading keeps both Rakan Niaga (hundreds of thousands) and smaller
 # state offices (hundreds or zero) clearly distinguishable in one compact A4 figure.
 q1_plot_heatmap <- function(counts_mat, totals_vec, filename) {
-  png(filename, width = 2300, height = 1600, res = 195)
+  # Drawn at the report's 6.5-inch text width, so cex x 10 is the printed point size.
+  png(filename, width = 6.5, height = 5.0, units = "in", res = 320, pointsize = 10)
   on.exit(dev.off())
-  layout(matrix(c(1, 2), nrow = 1), widths = c(10.4, 1.5))
+  layout(matrix(c(1, 2), nrow = 1), widths = c(5.65, 0.85))
+  par(cex = 1, mgp = c(1.9, 0.3, 0), tcl = -0.25)
 
   n_row <- nrow(counts_mat)
   n_col <- ncol(counts_mat)
@@ -186,7 +188,7 @@ q1_plot_heatmap <- function(counts_mat, totals_vec, filename) {
   pal <- colorRampPalette(c("#F7FBFF", "#DEEBF7", "#9ECAE1", "#4292C6", "#2171B5", "#08306B"))(256)
 
   # Main heatmap panel (extra right margin holds the 8-year total column).
-  par(mar = c(4.2, 8.6, 4.0, 5.6), oma = c(2.4, 0.3, 0.3, 0.3))
+  par(mar = c(2.6, 6.2, 1.6, 4.4), oma = c(1.4, 0, 2.6, 0))
   image(
     x = seq_len(n_col), y = seq_len(n_row),
     z = t(log_vals[n_row:1, , drop = FALSE]),
@@ -204,32 +206,32 @@ q1_plot_heatmap <- function(counts_mat, totals_vec, filename) {
       val <- counts_mat[i, j]
       txt_col <- if (log_vals[i, j] >= max_log * 0.70) "white" else "#111111"
       text(j, y_pos, labels = format(val, big.mark = ",", trim = TRUE),
-           col = txt_col, cex = 0.78, font = if (i == 1) 2 else 1)
+           col = txt_col, cex = 0.72, font = if (i == 1) 2 else 1)
     }
   }
 
-  axis(1, at = seq_len(n_col), labels = c(2019:2025, "2026*"), tick = FALSE, cex.axis = 0.88)
+  axis(1, at = seq_len(n_col), labels = c(2019:2025, "2026*"), tick = FALSE, cex.axis = 0.8)
   axis(2, at = seq_len(n_row), labels = rev(rownames(counts_mat)),
-       las = 1, tick = FALSE, cex.axis = 0.86)
-  mtext("Registration year", side = 1, line = 2.6, cex = 0.88)
+       las = 1, tick = FALSE, cex.axis = 0.8)
+  mtext("Registration year", side = 1, line = 1.5, cex = 0.8)
   mtext("Vehicle Registrations by State JPJ Office (Including Rakan Niaga), 2019-2026",
-        side = 3, line = 1.9, font = 2, cex = 1.08)
+        outer = TRUE, side = 3, line = 1.4, font = 2, cex = 1.05)
   mtext("Exact annual counts (vehicles), ordered by 2019-2026 total; shading uses log10(count + 1) scale",
-        side = 3, line = 0.6, cex = 0.80, col = "grey30")
+        outer = TRUE, side = 3, line = 0.4, cex = 0.75, col = "grey30")
 
   # Place 8-year totals cleanly beside each office row.
   usr <- par("usr")
-  total_x <- usr[2] + (usr[2] - usr[1]) * 0.09
-  text(total_x, n_row + 0.75, labels = "8-yr Total", xpd = NA, font = 2, cex = 0.78)
+  total_x <- usr[2] + (usr[2] - usr[1]) * 0.085
+  text(total_x, n_row + 1, labels = "8-yr Total", xpd = NA, font = 2, cex = 0.75)
   for (i in seq_len(n_row)) {
     y_pos <- n_row - i + 1
     text(total_x, y_pos,
          labels = format(totals_vec[i], big.mark = ",", trim = TRUE),
-         xpd = NA, cex = 0.78, font = if (i == 1) 2 else 1, col = "#222222")
+         xpd = NA, cex = 0.72, font = if (i == 1) 2 else 1, col = "#222222")
   }
 
   # Right-hand colourbar legend on the log10 count scale.
-  par(mar = c(4.2, 0.8, 4.0, 4.0))
+  par(mar = c(2.6, 0.2, 1.6, 3.6))
   scale_seq <- seq(0, max_log, length.out = 256)
   image(x = 1, y = scale_seq, z = matrix(scale_seq, nrow = 1),
         col = pal, axes = FALSE, xlab = "", ylab = "")
@@ -239,13 +241,13 @@ q1_plot_heatmap <- function(counts_mat, totals_vec, filename) {
   keep <- tick_pos <= max_log
   axis(4, at = tick_pos[keep],
        labels = format(tick_counts[keep], big.mark = ",", scientific = FALSE, trim = TRUE),
-       las = 1, cex.axis = 0.78)
-  mtext("Vehicles\n(log scale)", side = 3, line = 0.5, cex = 0.76)
+       las = 1, cex.axis = 0.72, mgp = c(1.9, 0.5, 0))
+  mtext("Vehicles\n(log scale)", side = 3, line = 0.2, at = 1.6, cex = 0.70)
 
   total_str <- format(sum(counts_mat), big.mark = ",", trim = TRUE)
   mtext(paste0("*2026 covers January-October only; 2019-2025 are full calendar years. ",
                "Source: JPJ via data.gov.my (eLearn@USM snapshot; n = ", total_str, ")."),
-        outer = TRUE, side = 1, line = 0.7, cex = 0.78)
+        outer = TRUE, side = 1, line = 0.2, cex = 0.70)
 }
 q1_plot_heatmap(q1_counts, q1_office_totals,
                 file.path("outputs", "q1_office_registrations_heatmap.png"))
@@ -253,9 +255,11 @@ q1_plot_heatmap(q1_counts, q1_office_totals,
 # Visual 1b: Compact 2-panel annual trend chart separating Rakan Niaga from leading
 # state JPJ offices (all 17 offices' exact annual counts appear in the heatmap above).
 q1_plot_trends <- function(counts_mat, years_vec, filename) {
-  png(filename, width = 2150, height = 1480, res = 195)
+  # Drawn at the report's 6.5-inch text width, so cex x 10 is the printed point size.
+  png(filename, width = 6.5, height = 4.8, units = "in", res = 320, pointsize = 10)
   on.exit(dev.off())
-  par(mfrow = c(2, 1), mar = c(3.8, 5.8, 2.6, 11.2), oma = c(3.2, 0.4, 3.0, 0.4))
+  par(mfrow = c(2, 1), oma = c(2.4, 0, 1.8, 0))
+  par(cex = 1, mar = c(2.9, 4.6, 1.6, 8.9), mgp = c(1.9, 0.5, 0), tcl = -0.25)
 
   state_names <- setdiff(rownames(counts_mat), "Rakan Niaga")
   rn_share <- sum(counts_mat["Rakan Niaga", ]) / sum(counts_mat) * 100
@@ -282,29 +286,30 @@ q1_plot_trends <- function(counts_mat, years_vec, filename) {
     labels <- rownames(p$mat)
     y_upper <- max(vals) * 1.18 + .Machine$double.eps
     matplot(years_vec, vals, type = "o", lty = p$lty, pch = p$pch, col = p$cols,
-            lwd = 2.2, cex = 0.85, xaxt = "n", yaxt = "n",
-            ylim = c(0, y_upper), xlab = "", ylab = "", main = p$title, cex.main = 0.96)
-    grid(nx = NA, ny = NULL, col = "grey88", lty = "dotted")
-    axis(1, at = years_vec, labels = c(2019:2025, "2026*"), cex.axis = 0.88)
+            lwd = 1.8, cex = 0.75, xaxt = "n", yaxt = "n",
+            ylim = c(0, y_upper), xlab = "", ylab = "",
+            panel.first = grid(nx = NA, ny = NULL, col = "grey88", lty = "dotted"))
+    title(main = p$title, line = 0.5, cex.main = 0.85)
+    axis(1, at = years_vec, labels = c(2019:2025, "2026*"), cex.axis = 0.8)
     ticks <- axTicks(2)
     axis(2, at = ticks,
          labels = format(round(ticks), big.mark = ",", scientific = FALSE, trim = TRUE),
-         las = 1, cex.axis = 0.86)
-    mtext("Registration year", side = 1, line = 2.4, cex = 0.84)
-    mtext("Registrations (vehicles)", side = 2, line = 4.4, cex = 0.84)
+         las = 1, cex.axis = 0.8)
+    mtext("Registration year", side = 1, line = 1.6, cex = 0.8)
+    mtext("Registrations (vehicles)", side = 2, line = 3.5, cex = 0.8)
     usr <- par("usr")
     legend(x = usr[2] + (usr[2] - usr[1]) * 0.025, y = usr[4],
            xjust = 0, yjust = 1, xpd = NA,
            legend = labels, col = p$cols, lty = p$lty, pch = p$pch,
-           lwd = 2.0, bty = "n", cex = 0.86, y.intersp = 1.12)
+           lwd = 1.8, bty = "n", cex = 0.8, y.intersp = 1.2)
   }
 
   mtext("Annual Vehicle Registration Trends by JPJ Channel and Leading State Offices, 2019-2026",
-        outer = TRUE, side = 3, line = 1.0, font = 2, cex = 1.08)
+        outer = TRUE, side = 3, line = 0.5, font = 2, cex = 1.05)
   mtext("*2026 covers January-October only; 2019-2025 are full calendar years. Source: JPJ via data.gov.my (eLearn@USM snapshot).",
-        outer = TRUE, side = 1, line = 0.8, cex = 0.78)
-  mtext("Separate y-axis scales per panel. Remaining 10 state offices (including Labuan & Putrajaya = 0 in 2025-2026*) are shown in Visual 1a.",
-        outer = TRUE, side = 1, line = 1.9, cex = 0.78)
+        outer = TRUE, side = 1, line = 0.3, cex = 0.70)
+  mtext("Separate y-axis scales per panel. The other 10 state offices are shown in Figure 1.1.",
+        outer = TRUE, side = 1, line = 1.3, cex = 0.70)
 }
 q1_plot_trends(q1_counts, q1_years,
                file.path("outputs", "q1_office_registrations_trends.png"))
@@ -321,7 +326,7 @@ if (file.exists(file.path("outputs", "cleaning_summary.csv"))) {
 }
 message("Q1 checks passed: all 17 offices (including Rakan Niaga) reconcile across 2019-2026.")
 
-# 2. Top five brands in Pulau Pinang (owner: __________) ---------------------
+# 2. Top five brands in Pulau Pinang -----------------------------------------
 # Run Section 2 after Section 0 using in-memory cars, or standalone from
 # outputs/cars_clean.csv. Maker and state cleanup stay local to Q2.
 if (exists("cars", inherits = FALSE) && is.data.frame(cars) &&
@@ -399,12 +404,13 @@ print(q2_top5, row.names = FALSE)
 cat("Ties at 5th place:", any(q2_top5$tie_at_fifth), "\n")
 
 # Visual 2: Three-panel horizontal bar chart comparing each year's top 5 brands
-# on a shared x-axis scale with consistent brand colours and a dedicated legend row.
+# on a shared, vertically aligned x-axis scale with consistent brand colours and a dedicated legend row.
 q2_plot_top5 <- function(top5_df, years_vec, missing_count, filename) {
-  png(filename, width = 2300, height = 1120, res = 200)
+  # Drawn at the report's 6.5-inch text width, so cex x 10 is the printed point size.
+  png(filename, width = 6.5, height = 5.4, units = "in", res = 320, pointsize = 10)
   on.exit(dev.off())
-  layout(matrix(c(1, 2, 3, 4, 4, 4), nrow = 2, byrow = TRUE), heights = c(5.2, 0.9))
-  par(oma = c(2.0, 0.3, 3.2, 0.3))
+  layout(matrix(1:4, ncol = 1), heights = c(1, 1, 1, 0.32))
+  par(cex = 1, oma = c(2.4, 0, 2.6, 0), mgp = c(1.9, 0.4, 0), tcl = -0.25)
 
   # Assign a consistent colourblind-safe colour to every brand appearing in any year's top 5.
   all_brands <- names(sort(tapply(top5_df$registrations, top5_df$maker, sum), decreasing = TRUE))
@@ -414,8 +420,8 @@ q2_plot_top5 <- function(top5_df, years_vec, missing_count, filename) {
     ifelse(x == "BMW", "BMW", tools::toTitleCase(tolower(x)))
   }
 
-  x_max <- ceiling(max(top5_df$registrations) * 1.42 / 200) * 200
-  par(mar = c(4.0, 6.8, 2.8, 1.0))
+  x_max <- ceiling(max(top5_df$registrations) * 1.15 / 200) * 200
+  par(mar = c(2.7, 6.2, 1.5, 1.6))
   for (yr in years_vec) {
     sub_df <- top5_df[top5_df$year == yr, , drop = FALSE]
     # Reverse order so rank #1 sits at the top of the horizontal bar chart.
@@ -432,11 +438,11 @@ q2_plot_top5 <- function(top5_df, years_vec, missing_count, filename) {
       xlim = c(0, x_max),
       xaxt = "n",
       xlab = "",
-      main = paste0(yr, " (Total: ", format(yr_total, big.mark = ","), ")"),
-      cex.names = 0.90,
-      cex.main = 0.98
+      cex.names = 0.8
     )
-    grid(nx = NULL, ny = NA, col = "grey88", lty = "dotted")
+    title(main = paste0(yr, " (Total: ", format(yr_total, big.mark = ","), ")"),
+          line = 0.4, cex.main = 0.9)
+    abline(v = axTicks(1), col = "grey88", lty = "dotted")
     # Redraw bars over the vertical gridlines for crisp edges.
     barplot(
       sub_rev$registrations,
@@ -447,33 +453,35 @@ q2_plot_top5 <- function(top5_df, years_vec, missing_count, filename) {
       border = NA
     )
     ticks <- axTicks(1)
-    axis(1, at = ticks, labels = format(ticks, big.mark = ",", trim = TRUE), cex.axis = 0.84)
-    mtext("Registered vehicles", side = 1, line = 2.4, cex = 0.80)
+    axis(1, at = ticks, labels = format(ticks, big.mark = ",", trim = TRUE), cex.axis = 0.8)
+    mtext("Registered vehicles", side = 1, line = 1.5, cex = 0.8)
 
     bar_labels <- paste0(
       format(sub_rev$registrations, big.mark = ",", trim = TRUE),
       " (", formatC(sub_rev$year_share_pct, format = "f", digits = 1), "%)"
     )
-    text(x = sub_rev$registrations + x_max * 0.02, y = bp,
-         labels = bar_labels, adj = 0, cex = 0.80, col = "#1A1A1A")
+    text(x = sub_rev$registrations + x_max * 0.01, y = bp,
+         labels = bar_labels, adj = 0, cex = 0.8, col = "#1A1A1A")
   }
 
-  # Dedicated bottom row for the shared brand colour legend.
-  par(mar = c(0.2, 0.2, 0.2, 0.2))
+  # Dedicated bottom panel for the shared brand colour legend.
+  par(mar = c(0, 0, 0, 0))
   plot.new()
-  legend("center", horiz = TRUE, bty = "n",
+  legend("center", ncol = 4, bty = "n",
          legend = pretty_name(all_brands), fill = brand_cols[all_brands],
-         border = NA, cex = 0.88, x.intersp = 0.6)
+         border = NA, cex = 0.8, x.intersp = 0.5)
 
   mtext("Top Five Registered Vehicle Brands in Pulau Pinang JPJ Office, 2019-2021",
-        outer = TRUE, side = 3, line = 1.4, font = 2, cex = 1.15)
+        outer = TRUE, side = 3, line = 1.4, font = 2, cex = 1.05)
   mtext("Ranked separately for each year on a shared horizontal scale; percentages show share of Pulau Pinang annual total",
-        outer = TRUE, side = 3, line = 0.1, cex = 0.82, col = "grey30")
+        outer = TRUE, side = 3, line = 0.4, cex = 0.75, col = "grey30")
   mtext(paste0("Scope: Pulau Pinang state JPJ office only (Rakan Niaga excluded). Missing makers: ",
                missing_count, "; ties at 5th place: ",
                if (any(top5_df$tie_at_fifth)) "Yes" else "None",
-               ". Source: JPJ via data.gov.my (eLearn@USM snapshot; 2019-2021 full years)."),
-        outer = TRUE, side = 1, line = 0.6, cex = 0.78, col = "grey25")
+               "."),
+        outer = TRUE, side = 1, line = 0.3, cex = 0.70)
+  mtext("2019-2021 are full calendar years. Source: JPJ via data.gov.my (eLearn@USM snapshot).",
+        outer = TRUE, side = 1, line = 1.3, cex = 0.70)
 }
 q2_plot_top5(q2_top5, q2_years, q2_missing_makers,
              file.path("outputs", "q2_pulau_pinang_top5_brands.png"))
@@ -491,7 +499,7 @@ if (exists("q1_counts", inherits = FALSE)) {
 }
 message("Q2 checks passed: top five Pulau Pinang brands verified for 2019, 2020, and 2021.")
 
-# 3. Favourite colour by region (owner: Tan Jia Hong) -------------------------
+# 3. Favourite colour by region ----------------------------------------------
 # Run Section 3 after Section 0 using in-memory cars, or standalone from
 # outputs/cars_clean.csv. State and colour cleanup stay local to Q3.
 if (exists("cars", inherits = FALSE) && is.data.frame(cars) &&
@@ -641,22 +649,19 @@ for (q3_reg in q3_regions) {
 # global par() or emitting Rplots.pdf.
 q3_plot_regions <- function(counts_mat, pct_mat, totals_vec, palette,
                             rakan_niaga_n, unmapped_n, missing_colour_n, filename) {
-  png(filename, width = 2400, height = 2100, res = 150)
+  # Drawn at the report's 6.5-inch text width, so cex x 10 is the printed point size.
+  png(filename, width = 6.5, height = 6.9, units = "in", res = 320, pointsize = 10)
   on.exit(dev.off())
-  par(mfrow = c(3, 2), mar = c(5.8, 4.8, 3.0, 1.2), oma = c(3.4, 0.5, 4.2, 0.5))
+  par(mfrow = c(3, 2), oma = c(2.6, 0, 2.6, 0))
+  par(cex = 1, mar = c(4.6, 2.9, 1.5, 0.3), mgp = c(1.9, 0.45, 0), tcl = -0.25)
 
   y_max <- ceiling(max(pct_mat) / 10) * 10
   panel_meta <- list(
-    list(key = "Northern", label = "3a. Northern Region",
-         states = "Perlis, Kedah, Pulau Pinang, Perak"),
-    list(key = "Central", label = "3b. Central Region",
-         states = "Selangor, KL, Putrajaya, N. Sembilan"),
-    list(key = "East coast", label = "3c. East Coast Region",
-         states = "Pahang, Terengganu, Kelantan"),
-    list(key = "Southern", label = "3d. Southern Region",
-         states = "Melaka, Johor"),
-    list(key = "East Malaysia", label = "3e. East Malaysia",
-         states = "Sarawak, Sabah, Labuan")
+    list(key = "Northern", label = "3a. Northern Region"),
+    list(key = "Central", label = "3b. Central Region"),
+    list(key = "East coast", label = "3c. East Coast Region"),
+    list(key = "Southern", label = "3d. Southern Region"),
+    list(key = "East Malaysia", label = "3e. East Malaysia")
   )
 
   for (pm in panel_meta) {
@@ -669,22 +674,23 @@ q3_plot_regions <- function(counts_mat, pct_mat, totals_vec, palette,
 
     panel_title <- paste0(pm$label, "  (n = ",
                           format(reg_total, big.mark = ",", trim = TRUE), ")")
+    # Headroom above the tallest bar leaves space for its rotated value label.
     bp <- barplot(
       vals,
       names.arg = tools::toTitleCase(col_names),
       col = palette[col_names],
       border = "grey35",
-      ylim = c(0, y_max),
+      ylim = c(0, y_max * 1.08),
+      yaxt = "n",
       las = 2,
       xlab = "",
       ylab = "Registered vehicles (%)",
-      main = panel_title,
-      cex.names = 0.88,
-      cex.axis = 0.88,
-      cex.lab = 0.92,
-      cex.main = 1.06
+      cex.names = 0.75,
+      cex.lab = 0.75
     )
-    grid(nx = NA, ny = NULL, col = "grey88", lty = "dotted")
+    axis(2, at = seq(0, y_max, by = 10), las = 1, cex.axis = 0.75)
+    title(main = panel_title, line = 0.4, cex.main = 0.85)
+    abline(h = seq(0, y_max, by = 10), col = "grey88", lty = "dotted")
     # Redraw bars cleanly above horizontal gridlines.
     barplot(
       vals,
@@ -694,69 +700,55 @@ q3_plot_regions <- function(counts_mat, pct_mat, totals_vec, palette,
       col = palette[col_names],
       border = "grey35"
     )
+    # Rotate value labels so all 16 stay readable without touching each other.
     lbls <- ifelse(vals > 0 & vals < 0.05, "<0.1",
                    formatC(vals, format = "f", digits = 1))
-    text(x = bp, y = vals, labels = lbls, pos = 3, offset = 0.25,
-         cex = 0.72, col = "#1A1A1A", xpd = NA)
-    mtext("Vehicle colour", side = 1, line = 4.5, cex = 0.82)
+    text(x = bp, y = vals + 1, labels = lbls, srt = 90, adj = c(0, 0.5),
+         cex = 0.70, col = "#1A1A1A", xpd = NA)
+    mtext("Vehicle colour", side = 1, line = 3.4, cex = 0.75)
   }
 
   # Panel 6: Concise regional summary table for quick visual reference.
-  par(mar = c(2.2, 1.0, 3.0, 1.0))
+  par(mar = c(1.0, 1.2, 1.5, 0.3))
   plot.new()
-  plot.window(xlim = c(0, 1), ylim = c(0, 1))
-  rect(0.01, 0.04, 0.99, 0.97, col = "#F8F9FA", border = "grey75", lwd = 1)
-  text(0.04, 0.91, "Regional Summary (Favourite & Runner-Up Colours)",
-       adj = c(0, 0.5), font = 2, cex = 1.04, col = "#111111")
+  plot.window(xlim = c(0, 1), ylim = c(0, 1), xaxs = "i", yaxs = "i")
+  rect(0, 0, 1, 1, col = "#F8F9FA", border = "grey75", lwd = 1)
+  text(0.03, 0.93, "Favourite and Runner-Up Colours",
+       adj = c(0, 0.5), font = 2, cex = 0.85, col = "#111111")
 
   # Table headers
-  col_x <- c(0.04, 0.30, 0.55, 0.77)
-  headers <- c("Region", "Vehicles", "1st (Favourite)", "2nd (Runner-Up)")
-  y_hdr <- 0.81
-  text(col_x, y_hdr, labels = headers, adj = c(0, 0.5), font = 2, cex = 0.86, col = "#222222")
-  segments(0.03, 0.76, 0.97, 0.76, col = "grey65", lwd = 1)
+  col_x <- c(0.03, 0.33, 0.52, 0.77)
+  headers <- c("Region", "Vehicles", "1st", "2nd")
+  text(col_x, 0.81, labels = headers, adj = c(0, 0.5), font = 2, cex = 0.75, col = "#222222")
+  segments(0.03, 0.75, 0.97, 0.75, col = "grey65", lwd = 1)
 
-  row_y <- seq(0.68, 0.28, length.out = length(panel_meta))
+  row_y <- seq(0.67, 0.23, length.out = length(panel_meta))
   for (i in seq_along(panel_meta)) {
     pm <- panel_meta[[i]]
     ord <- order(-counts_mat[pm$key, ], colnames(counts_mat))
-    c1 <- colnames(counts_mat)[ord[1]]
-    c2 <- colnames(counts_mat)[ord[2]]
-    p1 <- pct_mat[pm$key, ord[1]]
-    p2 <- pct_mat[pm$key, ord[2]]
-
-    text(col_x[1], row_y[i], pm$label, adj = c(0, 0.5), font = 2, cex = 0.82, col = "#1A1A1A")
-    text(col_x[1], row_y[i] - 0.042, pm$states, adj = c(0, 0.5), cex = 0.68, col = "grey40")
-    text(col_x[2], row_y[i], format(totals_vec[pm$key], big.mark = ",", trim = TRUE),
-         adj = c(0, 0.5), cex = 0.82, col = "#1A1A1A")
-    text(col_x[3], row_y[i],
-         paste0(tools::toTitleCase(c1), " (", formatC(p1, format = "f", digits = 2), "%)"),
-         adj = c(0, 0.5), font = 2, cex = 0.82, col = "#111111")
-    text(col_x[4], row_y[i],
-         paste0(tools::toTitleCase(c2), " (", formatC(p2, format = "f", digits = 2), "%)"),
-         adj = c(0, 0.5), cex = 0.82, col = "#333333")
+    top2 <- paste0(tools::toTitleCase(colnames(counts_mat)[ord[1:2]]), " ",
+                   formatC(pct_mat[pm$key, ord[1:2]], format = "f", digits = 1), "%")
+    text(col_x, row_y[i],
+         labels = c(sub(" Region$", "", pm$label),
+                    format(totals_vec[pm$key], big.mark = ",", trim = TRUE), top2),
+         adj = c(0, 0.5), font = c(1, 1, 2, 1), cex = 0.75, col = "#1A1A1A")
   }
 
-  segments(0.03, 0.19, 0.97, 0.19, col = "grey75", lwd = 0.8)
-  text(0.04, 0.125,
-       paste0("Scope: ", format(sum(totals_vec), big.mark = ",", trim = TRUE),
-              " regional vehicles retained; ",
-              format(rakan_niaga_n, big.mark = ",", trim = TRUE),
-              " Rakan Niaga rows excluded."),
-       adj = c(0, 0.5), cex = 0.78, col = "grey25")
-  text(0.04, 0.075,
-       paste0("Data checks: ", unmapped_n, " unmapped states, ",
-              missing_colour_n, " missing colours, no ties for 1st place in any region."),
-       adj = c(0, 0.5), cex = 0.78, col = "grey25")
+  segments(0.03, 0.15, 0.97, 0.15, col = "grey75", lwd = 0.8)
+  text(0.03, 0.08,
+       paste0("Unmapped states: ", unmapped_n, "; missing colours: ", missing_colour_n),
+       adj = c(0, 0.5), cex = 0.70, col = "grey25")
 
   mtext("Vehicle Colour Distribution by Malaysian Region, 2019-2026*",
-        outer = TRUE, side = 3, line = 1.9, font = 2, cex = 1.32)
-  mtext("Excludes Rakan Niaga; shared y-axis (%) across all five regions, bars ordered descending within each region",
-        outer = TRUE, side = 3, line = 0.4, cex = 0.92, col = "grey30")
+        outer = TRUE, side = 3, line = 1.4, font = 2, cex = 1.05)
+  mtext("Shared y-axis (%) across all five regions; bars ordered descending within each region",
+        outer = TRUE, side = 3, line = 0.4, cex = 0.75, col = "grey30")
   mtext("*2026 covers January-October only; 2019-2025 are full calendar years. Source: JPJ via data.gov.my (eLearn@USM snapshot).",
-        outer = TRUE, side = 1, line = 0.9, cex = 0.84)
-  mtext("Within-region denominator: all retained non-Rakan-Niaga registrations in that region.",
-        outer = TRUE, side = 1, line = 2.1, cex = 0.84)
+        outer = TRUE, side = 1, line = 0.4, cex = 0.70)
+  mtext(paste0("Denominator: all registrations in that region (total n = ",
+               format(sum(totals_vec), big.mark = ",", trim = TRUE), "), excluding ",
+               format(rakan_niaga_n, big.mark = ",", trim = TRUE), " Rakan Niaga rows."),
+        outer = TRUE, side = 1, line = 1.4, cex = 0.70)
 }
 q3_plot_regions(
   q3_reg_col_counts, q3_reg_col_pct, q3_region_totals, q3_colour_palette,
@@ -776,7 +768,7 @@ stopifnot(
 )
 message("Q3 checks passed: regional colour counts and shares reconcile across all five regions.")
 
-# 4. Non-petrol vehicle adoption (owner: __________) -------------------------
+# 4. Non-petrol vehicle adoption ---------------------------------------------
 # Run Section 4 after Section 0 using in-memory cars, or standalone from
 # outputs/cars_clean.csv. Fuel-label inspection and grouping stay local to Q4.
 if (exists("cars", inherits = FALSE) && is.data.frame(cars) &&
@@ -900,9 +892,11 @@ q4_pch <- c(
 )
 
 q4_plot <- function(values, filename, title, percentage = FALSE) {
-  png(filename, width = 2100, height = 2100, res = 150)
+  # Drawn at the report's 6.5-inch text width, so cex x 10 is the printed point size.
+  png(filename, width = 6.5, height = 6.2, units = "in", res = 320, pointsize = 10)
   on.exit(dev.off())
-  par(mfrow = c(3, 1), mar = c(4.2, 6.8, 3.0, 13.5), oma = c(3.5, 0.5, 3.5, 0.5))
+  par(mfrow = c(3, 1), oma = c(2.4, 0, 1.8, 0))
+  par(cex = 1, mar = c(2.9, 4.6, 1.6, 8.0), mgp = c(1.9, 0.5, 0), tcl = -0.25)
 
   panels <- list(
     list(groups = q4_panel1,
@@ -920,36 +914,37 @@ q4_plot <- function(values, filename, title, percentage = FALSE) {
     if (percentage && max(panel_values) > 80) y_upper <- 105
     matplot(q4_years, panel_values, type = "o",
             lty = q4_lty[g], pch = q4_pch[g], col = q4_colours[g],
-            lwd = 2.2, cex = 0.85, xaxt = "n", yaxt = "n",
-            ylim = c(0, y_upper), xlab = "", ylab = "", main = p$title)
-    grid(nx = NA, ny = NULL, col = "grey88", lty = "dotted")
-    axis(1, at = q4_years, labels = c(2019:2025, "2026*"))
+            lwd = 1.8, cex = 0.75, xaxt = "n", yaxt = "n",
+            ylim = c(0, y_upper), xlab = "", ylab = "",
+            panel.first = grid(nx = NA, ny = NULL, col = "grey88", lty = "dotted"))
+    title(main = p$title, line = 0.5, cex.main = 0.9)
+    axis(1, at = q4_years, labels = c(2019:2025, "2026*"), cex.axis = 0.8)
     q4_ticks <- axTicks(2)
     q4_tick_labels <- if (percentage) {
       format(q4_ticks, scientific = FALSE, trim = TRUE, digits = 3)
     } else {
       format(round(q4_ticks), big.mark = ",", scientific = FALSE, trim = TRUE)
     }
-    axis(2, at = q4_ticks, labels = q4_tick_labels, las = 1)
-    mtext("Registration year", side = 1, line = 2.6, cex = 0.85)
-    mtext(if (percentage) "Share of all registrations (%)" else "Registrations (vehicles)",
-          side = 2, line = 5.2, cex = 0.85)
+    axis(2, at = q4_ticks, labels = q4_tick_labels, las = 1, cex.axis = 0.8)
+    mtext("Registration year", side = 1, line = 1.6, cex = 0.8)
+    mtext(if (percentage) "Share of registrations (%)" else "Registrations (vehicles)",
+          side = 2, line = 3.5, cex = 0.8)
     usr <- par("usr")
     legend(x = usr[2] + (usr[2] - usr[1]) * 0.025, y = usr[4],
            xjust = 0, yjust = 1, xpd = NA,
            legend = g, col = q4_colours[g], lty = q4_lty[g], pch = q4_pch[g],
-           lwd = 2.0, bty = "n", cex = 0.92, y.intersp = 1.12)
+           lwd = 1.8, bty = "n", cex = 0.85, y.intersp = 1.2)
   }
 
-  mtext(title, outer = TRUE, side = 3, line = 1.2, font = 2, cex = 1.25)
+  mtext(title, outer = TRUE, side = 3, line = 0.5, font = 2, cex = 1.05)
   mtext("*2026 covers January-October only; 2019-2025 are full calendar years. Source: JPJ via data.gov.my (eLearn@USM snapshot).",
-        outer = TRUE, side = 1, line = 1.0, cex = 0.82)
+        outer = TRUE, side = 1, line = 0.3, cex = 0.70)
   footnote_line2 <- if (percentage) {
     "Denominator: all retained registrations in each year (including Unclassified). Separate y-axis scales per panel."
   } else {
     "Raw annual registration counts (vehicles), including Unclassified. Separate y-axis scales per panel."
   }
-  mtext(footnote_line2, outer = TRUE, side = 1, line = 2.2, cex = 0.82)
+  mtext(footnote_line2, outer = TRUE, side = 1, line = 1.3, cex = 0.70)
 }
 q4_plot(q4_counts, file.path("outputs", "q4_fuel_counts.png"),
         "Annual Vehicle Registration Counts by Fuel Group, 2019-2026")
@@ -1012,7 +1007,7 @@ cat(sprintf(
   format(max(q4_counts[, "Green diesel"]), big.mark = ",")
 ))
 
-# 5. Brand country of origin (owner: __________) -----------------------------
+# 5. Brand country of origin -------------------------------------------------
 # Run Section 5 after Section 0 using in-memory cars, or standalone from
 # outputs/cars_clean.csv. Label normalization and origin mapping stay local to Q5.
 #
@@ -1234,16 +1229,18 @@ q5_pch <- setNames(
 )
 
 q5_plot_panels <- function(values, filename) {
-  png(filename, width = 2100, height = 2100, res = 150)
+  # Drawn at the report's 6.5-inch text width, so cex x 10 is the printed point size.
+  png(filename, width = 6.5, height = 6.4, units = "in", res = 320, pointsize = 10)
   on.exit(dev.off())
-  par(mfrow = c(3, 1), mar = c(4.4, 6.4, 3.2, 16.2), oma = c(3.8, 0.5, 3.6, 0.5))
+  par(mfrow = c(3, 1), oma = c(3.4, 0, 1.8, 0))
+  par(cex = 1, mar = c(2.9, 3.9, 1.6, 9.9), mgp = c(1.9, 0.5, 0), tcl = -0.25)
   panels <- list(
     list(groups = q5_panel1,
-         title = "Panel A: Major origin countries (peak annual share >= 15%)"),
+         title = "Panel A: Major origin countries (peak share >= 15%)"),
     list(groups = q5_panel2,
-         title = "Panel B: Mid-tier origin countries (0.25% <= peak annual share < 15%)"),
+         title = "Panel B: Mid-tier origin countries (peak share 0.25% to < 15%)"),
     list(groups = q5_panel3,
-         title = "Panel C: Small-share countries and Unknown/Unclassified (peak share < 0.25%)")
+         title = "Panel C: Small-share origins and Unknown (peak share < 0.25%)")
   )
   for (p in panels) {
     g <- p$groups
@@ -1251,29 +1248,30 @@ q5_plot_panels <- function(values, filename) {
     y_upper <- max(sub_vals) * 1.18 + .Machine$double.eps
     matplot(q5_years, sub_vals, type = "o",
             lty = q5_lty[g], pch = q5_pch[g], col = q5_palette[g],
-            lwd = 2.4, cex = 0.92, xaxt = "n", yaxt = "n",
-            ylim = c(0, y_upper), xlab = "", ylab = "", main = p$title,
-            cex.main = 1.12)
-    grid(nx = NA, ny = NULL, col = "grey88", lty = "dotted")
-    axis(1, at = q5_years, labels = c(2019:2025, "2026*"), cex.axis = 1.05)
+            lwd = 1.8, cex = 0.75, xaxt = "n", yaxt = "n",
+            ylim = c(0, y_upper), xlab = "", ylab = "",
+            panel.first = grid(nx = NA, ny = NULL, col = "grey88", lty = "dotted"))
+    title(main = p$title, line = 0.5, cex.main = 0.85)
+    axis(1, at = q5_years, labels = c(2019:2025, "2026*"), cex.axis = 0.8)
     ticks <- axTicks(2)
     axis(2, at = ticks,
          labels = format(ticks, scientific = FALSE, trim = TRUE, digits = 3),
-         las = 1, cex.axis = 1.05)
-    mtext("Registration year", side = 1, line = 2.7, cex = 0.96)
-    mtext("Share of all registrations (%)", side = 2, line = 4.6, cex = 0.96)
+         las = 1, cex.axis = 0.8)
+    mtext("Registration year", side = 1, line = 1.6, cex = 0.8)
+    mtext("Share of registrations (%)", side = 2, line = 2.8, cex = 0.8)
     usr <- par("usr")
     legend(x = usr[2] + (usr[2] - usr[1]) * 0.025, y = usr[4],
            xjust = 0, yjust = 1, xpd = NA,
            legend = g, col = q5_palette[g], lty = q5_lty[g], pch = q5_pch[g],
-           lwd = 2.2, bty = "n", cex = 1.02, y.intersp = 1.12)
+           lwd = 1.8, bty = "n", cex = 0.8, y.intersp = 1.1)
   }
   mtext("Annual Share of Vehicle Registrations by Brand Country of Origin, 2019-2026",
-        outer = TRUE, side = 3, line = 1.2, font = 2, cex = 1.32)
+        outer = TRUE, side = 3, line = 0.5, font = 2, cex = 1.05)
   mtext("*2026 covers January-October only; 2019-2025 are full calendar years. Source: JPJ via data.gov.my (eLearn@USM snapshot).",
-        outer = TRUE, side = 1, line = 1.0, cex = 0.88)
-  mtext("Denominator: all retained registrations in each year (including Rakan Niaga and Unknown/Unclassified). Separate y-axis scales per panel.",
-        outer = TRUE, side = 1, line = 2.3, cex = 0.88)
+        outer = TRUE, side = 1, line = 0.3, cex = 0.70)
+  mtext("Denominator: all retained registrations in each year (including Rakan Niaga and Unknown/Unclassified).",
+        outer = TRUE, side = 1, line = 1.3, cex = 0.70)
+  mtext("Separate y-axis scales per panel.", outer = TRUE, side = 1, line = 2.3, cex = 0.70)
 }
 q5_plot_panels(q5_percent, file.path("outputs", "q5_country_share.png"))
 
