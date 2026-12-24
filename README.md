@@ -27,7 +27,7 @@ Q1 includes Rakan Niaga; Q2 filters Pulau Pinang and 2019–2021; Q3 excludes Ra
 In RStudio (or a fresh R session), run Section 1 or Section 2 directly to reuse `outputs/cars_clean.csv` without rerunning Section 0. When the full `assignment.R` script is sourced, both sections reuse the in-memory `cars` dataset instead.
 
 - **Section 1** canonicalises office labels locally (`W.P.` prefix removed), verifies zero unknown state labels, counts registrations across all 16 state/federal territory JPJ offices plus `Rakan Niaga` for `2019–2026` (2026: January–October), and writes `outputs/q1_office_registrations_long.csv`, `outputs/q1_office_registrations_wide.csv`, `outputs/q1_office_registrations_heatmap.png`, and `outputs/q1_office_registrations_trends.png`.
-- **Section 2** filters to the `Pulau Pinang` JPJ office (excluding `Rakan Niaga`) for `2019–2021`, normalises maker labels locally, checks for missing makers and 5th-place ties, and writes `outputs/q2_pulau_pinang_top5_brands.csv` and `outputs/q2_pulau_pinang_top5_brands.png`.
+- **Section 2** filters to the `Pulau Pinang` JPJ office (excluding `Rakan Niaga`) for `2019–2021`, normalises maker labels locally, checks for missing makers and 5th-place ties, prints each leading brand's nationwide Rakan Niaga share, and writes `outputs/q2_pulau_pinang_top5_brands.csv` and `outputs/q2_pulau_pinang_top5_brands.png`.
 
 ## Run Question 3 without cleaning again
 
@@ -45,6 +45,6 @@ Q4(a) inventories every unique raw fuel label and count, applies the analysis gr
 
 In RStudio (or a fresh R session), run Section 5 directly to reuse `year` and `maker_raw` from the existing `outputs/cars_clean.csv` without rerunning Section 0. When the full `assignment.R` script is sourced, Section 5 uses the in-memory `cars` dataset instead.
 
-Section 5 normalizes `maker_raw` locally (`toupper(trimws(gsub("[[:space:]]+", " ", maker_raw)))`), maps all 151 normalized makers to historical brand countries of origin (preserving `Unknown/Unclassified` in the annual denominator while excluding it from country gain/decline ranking), and writes `outputs/q5_maker_mapping.csv`, `outputs/q5_annual_country_share.csv`, `outputs/q5_country_share_change.csv`, and the three-panel annual share chart `outputs/q5_country_share.png` (2019–2026*, where 2026 covers January–October only).
+Section 5 normalizes `maker_raw` locally (`toupper(trimws(gsub("[[:space:]]+", " ", maker_raw)))`), maps all 151 normalized makers to historical brand countries of origin (preserving `Unknown/Unclassified` in the annual denominator while excluding it from country gain/decline ranking), prints the raw/normalised maker counts, brand-level share changes and an MG/Volvo sensitivity check, and writes `outputs/q5_maker_mapping.csv`, `outputs/q5_annual_country_share.csv`, `outputs/q5_country_share_change.csv`, and the three-panel annual share chart `outputs/q5_country_share.png` (2019–2026*, where 2026 covers January–October only).
 
 Raw CSVs and generated outputs are included in the repository. The raw datasets and `outputs/cars_clean.csv` use Git LFS because of their size. Install Git LFS before cloning, then run `git lfs pull` if the CSVs contain pointer text instead of data. Save figures and result tables in `outputs/`. The final submission requires the R script and report; consult the brief for packaging requirements.
